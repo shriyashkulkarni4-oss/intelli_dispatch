@@ -1,0 +1,75 @@
+:root {
+  /* Core Light Palette */
+  --bg-page: #F4EFE7;
+  --bg-surface: #FFFCF7;
+  --bg-surface-secondary: #EEE6DB;
+  --bg-sidebar: #352E29;
+  --text-primary: #352E29;
+  --text-secondary: #74695E;
+  --accent-primary: #98724F;
+  --accent-hover: #805D3E;
+  --accent-soft: #E9DDCD;
+  --border-color: #E5DCD0;
+  --border-strong: #C7B59D;
+  --muted-neutral: #D8CEC1;
+
+  /* Semantic Status Colors (Light) */
+  --status-success-text: #47775C;
+  --status-success-bg: #E7F0E8;
+  --status-pending-text: #946A2D;
+  --status-pending-bg: #F5EBDD;
+  --status-processing-text: #526C83;
+  --status-processing-bg: #E8EEF3;
+  --status-failed-text: #A84D46;
+  --status-failed-bg: #F5E7E4;
+  --status-neutral-text: #74695E;
+  --status-neutral-bg: #EEE6DB;
+
+  /* Chart Colors (Light) */
+  --chart-grid: #E5DCD0;
+  --chart-tooltip-bg: #FFFCF7;
+  --chart-tooltip-border: #C7B59D;
+  --chart-accent: #98724F;
+  --chart-secondary: #526C83;
+  --chart-tertiary: #47775C;
+  --chart-quaternary: #946A2D;
+  --chart-error: #A84D46;
+}
+
+.dark {
+  /* Core Dark Palette */
+  --bg-page: #211D1A;
+  --bg-surface: #2D2722;
+  --bg-surface-secondary: #393129;
+  --bg-sidebar: #181512;
+  --text-primary: #F4EFE7;
+  --text-secondary: #C1B4A5;
+  --accent-primary: #C3A17D;
+  --accent-hover: #D1B18E;
+  --accent-soft: #3D332B;
+  --border-color: #4A4037;
+  --border-strong: #63564A;
+  --muted-neutral: #38302A;
+
+  /* Semantic Status Colors (Dark) */
+  --status-success-text: #68A881;
+  --status-success-bg: #1F3025;
+  --status-pending-text: #DEAC66;
+  --status-pending-bg: #372A1B;
+  --status-processing-text: #7E9FB9;
+  --status-processing-bg: #1E2B37;
+  --status-failed-text: #DC7771;
+  --status-failed-bg: #39201E;
+  --status-neutral-text: #C1B4A5;
+  --status-neutral-bg: #2F2823;
+
+  /* Chart Colors (Dark) */
+  --chart-grid: #393129;
+  --chart-tooltip-bg: #2D2722;
+  --chart-tooltip-border: #4A4037;
+  --chart-accent: #C3A17D;
+  --chart-secondary: #7E9FB9;
+  --chart-tertiary: #68A881;
+  --chart-quaternary: #DEAC66;
+  --chart-error: #DC7771;
+}
