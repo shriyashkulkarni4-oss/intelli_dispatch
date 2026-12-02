@@ -7,15 +7,40 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Frontend
 node_modules
 dist
 dist-ssr
 *.local
 
+# Secrets and local overrides
+.env
+.env.*
+**/application-local.yml
+**/application-local.yaml
+**/application-local.properties
+*.pem
+*.key
+credentials.json
+token.json
+
+# Java / Maven / H2
+**/target/
+*.mv.db
+*.trace.db
+*.h2.db
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea
+*.iml
 .DS_Store
 *.suo
 *.ntvs*

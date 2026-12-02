@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+MVNW_DIR="$(cd "$(dirname "$0")" && pwd)"
+WRAPPER_PROPS="$MVNW_DIR/.mvn/wrapper/maven-wrapper.properties"
+DIST_URL="$(grep '^distributionUrl=' "$WRAPPER_PROPS" | cut -d'=' -f2-)"
+MAVEN_USER_HOME="${MAVEN_USER_HOME:-$HOME/.m2}"
+DIST_NAME="apache-maven-3.9.9"
+DIST_DIR="$MAVEN_USER_HOME/wrapper/dists/$DIST_NAME"
+MVN_BIN="$DIST_DIR/$DIST_NAME/bin/mvn"
+
+if [ ! -x "$MVN_BIN" ]; then
+  mkdir -p "$DIST_DIR"
+  curl -fsSL "$DIST_URL" -o "$DIST_DIR/maven.zip"
+  unzip -q -o "$DIST_DIR/maven.zip" -d "$DIST_DIR"
+  rm -f "$DIST_DIR/maven.zip"
+fi
+
+exec "$MVN_BIN" "$@"
