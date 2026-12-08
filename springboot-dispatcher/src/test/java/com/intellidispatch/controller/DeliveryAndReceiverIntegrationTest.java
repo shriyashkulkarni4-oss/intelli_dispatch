@@ -99,7 +99,8 @@ class DeliveryAndReceiverIntegrationTest {
 
         mockMvc.perform(get("/index.html"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("EventSource('/api/stream')")));
+                .andExpect(content().string(containsString("IntelliDispatch")))
+                .andExpect(content().string(containsString("id=\"root\"")));
     }
 
     @Test

@@ -7,9 +7,9 @@ interface PriorityBadgeProps {
 }
 
 export const PriorityBadge: React.FC<PriorityBadgeProps> = ({ score, showTier = true }) => {
-  const tier = getPriorityTier(score);
+  const rounded = Math.round(score * 10) / 10;
+  const tier = getPriorityTier(rounded);
 
-  // Styled according to Sand & Espresso palette
   let bgClass = 'bg-[#EEE6DB] dark:bg-[#332B25]';
   let textClass = 'text-[#74695E] dark:text-[#C1B4A5]';
   let borderClass = 'border-[#D8CEC1] dark:border-[#4A4037]';
@@ -35,11 +35,11 @@ export const PriorityBadge: React.FC<PriorityBadgeProps> = ({ score, showTier = 
   return (
     <span
       className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-semibold tabular-nums border ${bgClass} ${textClass} ${borderClass}`}
-      title={`Simulated Priority Score: ${score}/100 (${tierLabel})`}
+      title={`Priority Score: ${rounded}/100 (${tierLabel})`}
     >
-      <span>{score}</span>
+      <span>{rounded}</span>
       {showTier && (
-        <span className="text-[10px] font-normal uppercase tracking-wider opacity-80">
+        <span className="text-[10px] font-normal uppercase tracking-wider opacity-85">
           • {tierLabel}
         </span>
       )}

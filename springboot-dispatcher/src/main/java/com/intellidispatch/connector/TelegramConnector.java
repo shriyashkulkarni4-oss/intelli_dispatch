@@ -35,6 +35,7 @@ public class TelegramConnector implements SourceConnector {
     private final RestClient restClient;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong nextOffset = new AtomicLong(0);
+    private volatile String connectedBotUsername = "";
     private ScheduledExecutorService poller;
 
     @Autowired
@@ -104,6 +105,30 @@ public class TelegramConnector implements SourceConnector {
     @Override
     public boolean isRunning() {
         return running.get();
+    }
+
+    public String getConnectedBotUsername() {
+        return connectedBotUsername;
+    }
+
+    /**
+     * Calls Telegram Bot API {@code /getMe} to verify a bot token and cache its username.
+     */
+    public String verifyBotToken(String token) {
+        if (token == null || token.isBlank()) {
+            this.connectedBotUsername = "";
+            return null;
+        }
+        JsonNode root = restClient.get()
+                .uri("/bot" + token.trim() + "/getMe")
+                .retrieve()
+                .body(JsonNode.class);
+        if (root == null || !root.path("ok").asBoolean(false)) {
+            throw new IllegalArgumentException("Telegram rejected the bot token");
+        }
+        String username = root.path("result").path("username").asText("");
+        this.connectedBotUsername = username;
+        return username;
     }
 
     public void pollOnceSafe() {

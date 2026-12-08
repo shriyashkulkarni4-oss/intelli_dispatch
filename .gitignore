@@ -16,6 +16,7 @@ dist-ssr
 # Secrets and local overrides
 .env
 .env.*
+!.env.example
 **/application-local.yml
 **/application-local.yaml
 **/application-local.properties
@@ -26,6 +27,7 @@ token.json
 
 # Java / Maven / H2
 **/target/
+data/
 *.mv.db
 *.trace.db
 *.h2.db

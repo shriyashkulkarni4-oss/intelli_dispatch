@@ -1,191 +1,283 @@
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
+import { api } from '../services/api';
+import { useAuth } from './AuthProvider';
 import {
-  NotificationItem,
-  NotificationStatus,
-  QueueActivityLog
+  AvailabilityMode,
+  AvailabilityState,
+  DaaInsightsReport,
+  DeliveryConfig,
+  LiveEventLog,
+  MetricsSnapshot,
+  QueueStatusResponse,
+  RankedNotification,
+  RankingLens,
+  SystemIntegrationsStatus,
 } from '../types/notification';
-import { MockNotificationService } from '../services/mockNotificationService';
 
-interface NotificationStats {
+interface InboxStats {
   total: number;
-  pending: number;
-  processing: number;
-  processed: number;
+  visibleCount: number;
+  deferredCount: number;
+  prioritized: number;
+  queued: number;
+  sent: number;
   failed: number;
-  avgPriority: number;
-  simulatedThroughput: string;
+  avgScore: number;
 }
 
 interface NotificationContextType {
-  notifications: NotificationItem[];
-  stats: NotificationStats;
-  activityLogs: QueueActivityLog[];
-  tablePageSize: number;
-  setTablePageSize: (size: number) => void;
-  addNotification: (data: {
-    source: NotificationItem['source'];
-    sender: string;
-    message: string;
-    category: NotificationItem['category'];
-    urgency: number;
-    baseImportance: number;
-    deadlineHours: number;
-  }) => NotificationItem;
-  deleteNotification: (id: string) => void;
-  updateStatus: (id: string, status: NotificationStatus) => void;
-  resetDemoData: () => void;
-  getNotificationById: (id: string) => NotificationItem | undefined;
+  notifications: RankedNotification[];
+  daaInsights: DaaInsightsReport | null;
+  availability: AvailabilityState | null;
+  queueStatus: QueueStatusResponse | null;
+  metrics: MetricsSnapshot | null;
+  deliveryConfig: DeliveryConfig | null;
+  integrations: SystemIntegrationsStatus | null;
+  health: { status: string; priorityServiceHealthy: boolean } | null;
+  lens: RankingLens;
+  setLens: (lens: RankingLens) => void;
+  platformFilter: string;
+  setPlatformFilter: (platform: string) => void;
+  sseConnected: boolean;
+  loading: boolean;
+  error: string | null;
+  liveLogs: LiveEventLog[];
+  stats: InboxStats;
+  refreshAll: () => Promise<void>;
+  updateAvailability: (payload: {
+    mode?: AvailabilityMode;
+    statusNote?: string;
+    busyThreshold?: number;
+    focusThreshold?: number;
+    dndThreshold?: number;
+    vipSenders?: string[];
+    platformWeights?: Record<string, number>;
+  }) => Promise<void>;
+  dispatchAll: () => Promise<void>;
+  switchStrategy: (strategy: string) => Promise<void>;
+  clearAllNotifications: () => Promise<void>;
+  addLog: (entry: Omit<LiveEventLog, 'id' | 'timestamp'>) => void;
 }
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
-const INITIAL_LOGS: QueueActivityLog[] = [
-  {
-    id: 'log-1',
-    timestamp: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
-    type: 'status_change',
-    message: 'Dispatched NTF-1001 to worker thread 02 [Simulated]',
-    notificationId: 'NTF-1001'
-  },
-  {
-    id: 'log-2',
-    timestamp: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-    type: 'added',
-    message: 'Enqueued high-priority NTF-1010 into inspection buffer [Simulated]',
-    notificationId: 'NTF-1010'
-  },
-  {
-    id: 'log-3',
-    timestamp: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
-    type: 'refresh',
-    message: 'Queue health verified. Memory pool stable at 41MB [Simulated]'
-  }
-];
-
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [notifications, setNotifications] = useState<NotificationItem[]>(() => {
-    return MockNotificationService.getNotifications();
-  });
+  const { user } = useAuth();
+  const [notifications, setNotifications] = useState<RankedNotification[]>([]);
+  const [daaInsights, setDaaInsights] = useState<DaaInsightsReport | null>(null);
+  const [availability, setAvailability] = useState<AvailabilityState | null>(null);
+  const [queueStatus, setQueueStatus] = useState<QueueStatusResponse | null>(null);
+  const [metrics, setMetrics] = useState<MetricsSnapshot | null>(null);
+  const [deliveryConfig, setDeliveryConfig] = useState<DeliveryConfig | null>(null);
+  const [integrations, setIntegrations] = useState<SystemIntegrationsStatus | null>(null);
+  const [health, setHealth] = useState<{ status: string; priorityServiceHealthy: boolean } | null>(null);
+  const [lens, setLens] = useState<RankingLens>('smart');
+  const [platformFilter, setPlatformFilter] = useState<string>('all');
+  const [sseConnected, setSseConnected] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+  const [liveLogs, setLiveLogs] = useState<LiveEventLog[]>([]);
 
-  const [activityLogs, setActivityLogs] = useState<QueueActivityLog[]>(INITIAL_LOGS);
+  const recipient = user?.name;
+  const owner = user?.email;
 
-  const [tablePageSize, setTablePageSizeState] = useState<number>(() => {
+  const addLog = useCallback((entry: Omit<LiveEventLog, 'id' | 'timestamp'>) => {
+    setLiveLogs(prev => [
+      {
+        ...entry,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        timestamp: new Date().toISOString(),
+      },
+      ...prev.slice(0, 39),
+    ]);
+  }, []);
+
+  const fetchRankedOnly = useCallback(
+    async (activeLens: RankingLens, activePlatform: string) => {
+      const [items, insights] = await Promise.all([
+        api.getRankedNotifications(activeLens, activePlatform, recipient, owner),
+        api.getDaaInsights(activePlatform, 150, 3, recipient, owner),
+      ]);
+      setNotifications(items);
+      setDaaInsights(insights);
+    },
+    [recipient, owner]
+  );
+
+  const refreshAll = useCallback(async () => {
     try {
-      const stored = localStorage.getItem('intellidispatch_page_size');
-      if (stored) return parseInt(stored, 10) || 10;
-    } catch {
-      // ignore
+      setError(null);
+      const [
+        rankedRes,
+        insightsRes,
+        availRes,
+        queueRes,
+        metricsRes,
+        delivRes,
+        intRes,
+        healthRes,
+      ] = await Promise.all([
+        api.getRankedNotifications(lens, platformFilter, recipient, owner),
+        api.getDaaInsights(platformFilter, 150, 3, recipient, owner),
+        api.getAvailability(),
+        api.getQueueStatus(),
+        api.getMetrics(),
+        api.getDeliveryConfig(),
+        api.getSystemIntegrations(),
+        api.getHealth(),
+      ]);
+      setNotifications(rankedRes);
+      setDaaInsights(insightsRes);
+      setAvailability(availRes);
+      setQueueStatus(queueRes);
+      setMetrics(metricsRes);
+      setDeliveryConfig(delivRes);
+      setIntegrations(intRes);
+      setHealth(healthRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reach Spring Boot API on :8080');
+    } finally {
+      setLoading(false);
     }
-    return 10;
-  });
+  }, [lens, platformFilter, recipient, owner]);
 
-  const setTablePageSize = (size: number) => {
-    setTablePageSizeState(size);
-    try {
-      localStorage.setItem('intellidispatch_page_size', String(size));
-    } catch {
-      // ignore
-    }
-  };
+  useEffect(() => {
+    refreshAll();
+  }, [refreshAll]);
 
-  const addNotification = (data: {
-    source: NotificationItem['source'];
-    sender: string;
-    message: string;
-    category: NotificationItem['category'];
-    urgency: number;
-    baseImportance: number;
-    deadlineHours: number;
-  }): NotificationItem => {
-    const created = MockNotificationService.addNotification(data);
-    setNotifications(prev => [created, ...prev]);
+  useEffect(() => {
+    const es = new EventSource('/api/stream');
 
-    // Append to activity log
-    const newLog: QueueActivityLog = {
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      type: 'added',
-      message: `Enqueued ${created.id} from ${created.source} with score ${created.priorityScore} [Simulated]`,
-      notificationId: created.id
+    es.addEventListener('connected', () => {
+      setSseConnected(true);
+    });
+
+    es.addEventListener('ingested', event => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data);
+        addLog({
+          kind: 'ingested',
+          platform: data.platform,
+          message: `New ${String(data.platform).toUpperCase()} message from ${data.sender} (Score ${Math.round(data.priorityScore)}, Due ${data.deadlineHours}h)`,
+        });
+      } catch {
+        // ignore
+      }
+      fetchRankedOnly(lens, platformFilter).catch(() => {});
+      api.getQueueStatus().then(setQueueStatus).catch(() => {});
+      api.getMetrics().then(setMetrics).catch(() => {});
+    });
+
+    es.addEventListener('notification', event => {
+      try {
+        const data = JSON.parse((event as MessageEvent).data);
+        addLog({
+          kind: 'dispatched',
+          platform: data.platform,
+          message: `Processed #${data.id} (${String(data.platform).toUpperCase()}) -> ${data.status}`,
+        });
+      } catch {
+        // ignore
+      }
+      fetchRankedOnly(lens, platformFilter).catch(() => {});
+      api.getQueueStatus().then(setQueueStatus).catch(() => {});
+      api.getMetrics().then(setMetrics).catch(() => {});
+    });
+
+    es.onerror = () => {
+      setSseConnected(false);
     };
-    setActivityLogs(prev => [newLog, ...prev.slice(0, 19)]);
 
-    return created;
-  };
-
-  const deleteNotification = (id: string) => {
-    const updated = MockNotificationService.deleteNotification(id);
-    setNotifications(updated);
-
-    const newLog: QueueActivityLog = {
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      type: 'status_change',
-      message: `Removed ${id} from client records [Simulated]`,
-      notificationId: id
+    return () => {
+      es.close();
+      setSseConnected(false);
     };
-    setActivityLogs(prev => [newLog, ...prev.slice(0, 19)]);
-  };
+  }, [addLog, fetchRankedOnly, lens, platformFilter]);
 
-  const updateStatus = (id: string, status: NotificationStatus) => {
-    const updated = MockNotificationService.updateStatus(id, status);
-    setNotifications(updated);
+  const updateAvailability = useCallback(
+    async (payload: {
+      mode?: AvailabilityMode;
+      statusNote?: string;
+      busyThreshold?: number;
+      focusThreshold?: number;
+      dndThreshold?: number;
+      vipSenders?: string[];
+      platformWeights?: Record<string, number>;
+    }) => {
+      const updated = await api.updateAvailability(payload);
+      setAvailability(updated);
+      addLog({
+        kind: 'availability',
+        message: `Availability / weights updated (${updated.mode.replace('_', ' ')})`,
+      });
+      await fetchRankedOnly(lens, platformFilter);
+    },
+    [addLog, fetchRankedOnly, lens, platformFilter]
+  );
 
-    const newLog: QueueActivityLog = {
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      type: 'status_change',
-      message: `Updated ${id} status to ${status.toUpperCase()} [Simulated]`,
-      notificationId: id
-    };
-    setActivityLogs(prev => [newLog, ...prev.slice(0, 19)]);
-  };
+  const dispatchAll = useCallback(async () => {
+    const res = await api.dispatchQueue(true, true);
+    addLog({
+      kind: 'dispatched',
+      message: `Dispatched ${res.dispatched} items (${res.sent} sent, ${res.failed} failed) in ${res.elapsedMs}ms`,
+    });
+    await refreshAll();
+  }, [addLog, refreshAll]);
 
-  const resetDemoData = () => {
-    const fresh = MockNotificationService.resetToDefault();
-    setNotifications(fresh);
+  const switchStrategy = useCallback(
+    async (strategy: string) => {
+      const updated = await api.switchQueueStrategy(strategy);
+      setQueueStatus(updated);
+      addLog({
+        kind: 'system',
+        message: `Queue strategy switched to ${updated.activeStrategy}`,
+      });
+      await refreshAll();
+    },
+    [addLog, refreshAll]
+  );
 
-    const resetLog: QueueActivityLog = {
-      id: `log-${Date.now()}`,
-      timestamp: new Date().toISOString(),
-      type: 'reset',
-      message: 'Demo dataset restored to original 25 sample notifications'
-    };
-    setActivityLogs([resetLog, ...INITIAL_LOGS]);
-  };
+  const clearAllNotifications = useCallback(async () => {
+    await api.clearNotifications();
+    addLog({
+      kind: 'system',
+      message: 'Cleared notifications, logs, and metrics',
+    });
+    await refreshAll();
+  }, [addLog, refreshAll]);
 
-  const getNotificationById = (id: string): NotificationItem | undefined => {
-    return notifications.find(item => item.id === id);
-  };
-
-  const stats: NotificationStats = useMemo(() => {
+  const stats: InboxStats = useMemo(() => {
     const total = notifications.length;
-    let pending = 0;
-    let processing = 0;
-    let processed = 0;
+    let deferredCount = 0;
+    let prioritized = 0;
+    let queued = 0;
+    let sent = 0;
     let failed = 0;
-    let scoreSum = 0;
-
-    for (const item of notifications) {
-      if (item.status === 'pending') pending++;
-      else if (item.status === 'processing') processing++;
-      else if (item.status === 'processed') processed++;
-      else if (item.status === 'failed') failed++;
-      scoreSum += item.priorityScore;
+    let sum = 0;
+    for (const n of notifications) {
+      if (n.breakdown?.deferredByAvailability) deferredCount++;
+      if (n.status === 'PRIORITIZED' || n.status === 'RECEIVED') prioritized++;
+      else if (n.status === 'QUEUED' || n.status === 'PROCESSING') queued++;
+      else if (n.status === 'SENT') sent++;
+      else if (n.status === 'FAILED') failed++;
+      sum += n.breakdown?.effectiveScore ?? n.priorityScore;
     }
-
-    const avgPriority = total > 0 ? Math.round((scoreSum / total) * 10) / 10 : 0;
-    // Simulated throughput figure clearly identified
-    const simulatedThroughput = '128 items / sec';
-
     return {
       total,
-      pending,
-      processing,
-      processed,
+      visibleCount: total - deferredCount,
+      deferredCount,
+      prioritized,
+      queued,
+      sent,
       failed,
-      avgPriority,
-      simulatedThroughput
+      avgScore: total > 0 ? Math.round((sum / total) * 10) / 10 : 0,
     };
   }, [notifications]);
 
@@ -193,15 +285,28 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     <NotificationContext.Provider
       value={{
         notifications,
+        daaInsights,
+        availability,
+        queueStatus,
+        metrics,
+        deliveryConfig,
+        integrations,
+        health,
+        lens,
+        setLens,
+        platformFilter,
+        setPlatformFilter,
+        sseConnected,
+        loading,
+        error,
+        liveLogs,
         stats,
-        activityLogs,
-        tablePageSize,
-        setTablePageSize,
-        addNotification,
-        deleteNotification,
-        updateStatus,
-        resetDemoData,
-        getNotificationById
+        refreshAll,
+        updateAvailability,
+        dispatchAll,
+        switchStrategy,
+        clearAllNotifications,
+        addLog,
       }}
     >
       {children}
@@ -210,9 +315,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 };
 
 export function useNotifications(): NotificationContextType {
-  const context = useContext(NotificationContext);
-  if (!context) {
+  const ctx = useContext(NotificationContext);
+  if (!ctx) {
     throw new Error('useNotifications must be used within a NotificationProvider');
   }
-  return context;
+  return ctx;
 }

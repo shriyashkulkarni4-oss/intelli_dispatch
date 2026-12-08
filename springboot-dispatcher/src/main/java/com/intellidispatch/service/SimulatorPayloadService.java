@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 public class SimulatorPayloadService {
 
     public static final Set<String> SUPPORTED_PLATFORMS =
-            Set.of("telegram", "github", "gmail", "whatsapp", "instagram", "x");
+            Set.of("telegram", "github", "gmail", "whatsapp", "instagram", "x", "linkedin");
 
     public List<NotificationRequest> generatePayloads(String platform, int count) {
         String normalized = platform == null ? "" : platform.trim().toLowerCase(Locale.ROOT);
@@ -121,6 +121,16 @@ public class SimulatorPayloadService {
                 req.setUrgency(3);
                 req.setBaseImportance(3);
                 req.setDeadlineHours(24.0);
+            }
+            case "linkedin" -> {
+                req.setSender("Tech Recruiter (LinkedIn)");
+                req.setSenderType("Client");
+                req.setSourceType("Social");
+                req.setCategory("General");
+                req.setMessage("Interview invite: confirm summer internship slot within 4 hours.");
+                req.setUrgency(4);
+                req.setBaseImportance(4);
+                req.setDeadlineHours(4.0);
             }
             default -> throw new IllegalArgumentException("Unsupported platform: " + platform);
         }

@@ -1,306 +1,241 @@
 import React, { useState } from 'react';
-import {
-  FlaskConical,
-  Play,
-  Settings2,
-  Sliders,
-  Layers,
-  Cpu,
-  Info,
-  Clock,
-  Zap,
-  BarChart2,
-  Table as TableIcon,
-  AlertTriangle
-} from 'lucide-react';
-import { SchedulingStrategy } from '../types/notification';
+import { FlaskConical, Play, Clock, Zap } from 'lucide-react';
+import { api } from '../services/api';
+import { BenchmarkResponse } from '../types/notification';
+
+const BENCHMARK_MODULES = [
+  { id: 'QUEUE', label: 'Unit I: Queue Operations (Insert + Drain)' },
+  { id: 'PIPELINE_BATCH', label: 'Stage 11: Concurrent Batch + Worker Pool' },
+  { id: 'BULK_SORT', label: 'Unit II: MergeSort vs Heap Inserts vs BuildHeap' },
+  { id: 'INVERSION_COUNT', label: 'Unit II: Priority Inversion Counting (O(n log n))' },
+  { id: 'TOP_K', label: 'Unit II: Quickselect Top-K vs Heap Top-K' },
+  { id: 'EDF', label: 'Unit IV: Earliest Deadline First (Greedy)' },
+  { id: 'SLOT_COLORING', label: 'Unit IV: Conflict-Free Slot Backtracking' },
+  { id: 'KNAPSACK', label: 'Unit III: 0/1 Knapsack DP vs Greedy Ratio' },
+  { id: 'WORKER_FLOW', label: 'Unit V: Ford-Fulkerson Max-Flow Assignment' },
+  { id: 'HUFFMAN', label: 'Unit IV: Huffman Log Compression' },
+];
 
 export const BenchmarkLabPage: React.FC = () => {
-  // Interactive configuration state
-  const [notificationCount, setNotificationCount] = useState<number>(100000);
-  const [strategy, setStrategy] = useState<SchedulingStrategy>('binary_heap');
-  const [batchSize, setBatchSize] = useState<number>(500);
-  const [workerCount, setWorkerCount] = useState<number>(4);
+  const [moduleName, setModuleName] = useState('QUEUE');
+  const [strategy, setStrategy] = useState('CUSTOM_BINARY_HEAP');
+  const [workload, setWorkload] = useState('RANDOM');
+  const [n, setN] = useState(50000);
+  const [batchSize, setBatchSize] = useState(500);
+  const [workers, setWorkers] = useState(4);
+  const [timeoutMs, setTimeoutMs] = useState(3000);
+  const [running, setRunning] = useState(false);
+  const [results, setResults] = useState<BenchmarkResponse[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
-  // Informational banner trigger if user clicks disabled/info button
-  const [showInfoBanner, setShowInfoBanner] = useState(false);
+  const handleRun = async () => {
+    setRunning(true);
+    setError(null);
+    try {
+      const res = await api.runBenchmark({
+        module: moduleName,
+        strategy,
+        workload,
+        n,
+        batchSize,
+        workers,
+        warmupRuns: 1,
+        measuredRuns: 3,
+        timeoutMs,
+      });
+      setResults(prev => [res, ...prev]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Benchmark failed');
+    } finally {
+      setRunning(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-sand-border">
-        <div>
+      <div className="bg-sand-surface border border-sand-border rounded-xl p-5 shadow-subtle space-y-5">
+        <div className="flex items-center justify-between flex-wrap gap-3">
           <div className="flex items-center gap-2">
-            <h2 className="text-xl sm:text-2xl font-bold text-sand-text">
-              Benchmark Lab
-            </h2>
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sand-surface-secondary text-sand-text-secondary border border-sand-border">
-              Experimental Testbed Design
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-sand-text-secondary mt-1">
-            Configure algorithmic stress-testing parameters for comparative complexity evaluation.
-          </p>
-        </div>
-      </div>
-
-      {/* Notice Banner */}
-      <div className="p-4 rounded-lg bg-sand-surface-secondary/50 border border-sand-border text-xs text-sand-text flex items-start gap-3">
-        <Info className="w-4 h-4 text-sand-accent flex-shrink-0 mt-0.5" />
-        <div className="leading-relaxed">
-          <strong className="block font-semibold mb-0.5">
-            Phase 1 Notice — Testbed Configuration Mode
-          </strong>
-          <span>
-            The benchmark controls below are interactive for experiment design and parameter planning. To maintain strict academic integrity, <strong>no simulated or fake benchmark numbers are generated</strong>. The actual high-throughput execution harness (measuring microsecond latencies across 10,000 to 1,000,000 elements) will run during Phase 2 engine benchmarking.
-          </span>
-        </div>
-      </div>
-
-      {showInfoBanner && (
-        <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5 animate-in fade-in duration-150">
-          <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <span className="font-semibold block mb-0.5">Benchmark Engine Inactive</span>
-            <span>
-              Real-world execution of {notificationCount.toLocaleString()} notifications requires the Java/C++ native DAA priority queue workers. Execution is intentionally deactivated in Phase 1.
-            </span>
+            <FlaskConical className="w-4 h-4 text-sand-accent" />
+            <h3 className="text-sm font-bold text-sand-text">
+              Live Java DAA Benchmark Runner (Warm-up + 3 Measured Runs)
+            </h3>
           </div>
           <button
-            onClick={() => setShowInfoBanner(false)}
-            className="text-amber-800 dark:text-amber-300 hover:underline"
+            onClick={handleRun}
+            disabled={running}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-sand-accent text-white hover:opacity-90 disabled:opacity-50"
           >
-            Dismiss
+            <Play className="w-3.5 h-3.5" />
+            {running ? 'Running on JVM...' : 'Run Live Benchmark'}
           </button>
         </div>
-      )}
 
-      {/* Main Grid: Configuration Form & Planned Metrics */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Configuration Controls (Left 2 cols) */}
-        <div className="lg:col-span-2 bg-sand-surface border border-sand-border rounded-lg p-5 sm:p-6 shadow-subtle space-y-6">
-          <div className="flex items-center gap-2 pb-2 border-b border-sand-border">
-            <Settings2 className="w-4 h-4 text-sand-accent" />
-            <h3 className="text-sm font-semibold text-sand-text">
-              Experiment Parameters
-            </h3>
-          </div>
-
-          {/* 1. Notification Count */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-xs font-semibold text-sand-text">
-                Notification Workload Volume (N)
-              </label>
-              <span className="text-xs font-bold text-sand-accent tabular-nums px-2 py-0.5 rounded bg-sand-surface-secondary border border-sand-border">
-                {notificationCount.toLocaleString()} items
-              </span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {[10000, 50000, 100000, 500000, 1000000].map(count => (
-                <button
-                  key={count}
-                  type="button"
-                  onClick={() => setNotificationCount(count)}
-                  className={`py-2 px-2 text-xs rounded-md border font-medium transition-colors ${
-                    notificationCount === count
-                      ? 'bg-sand-accent text-white dark:text-sand-text border-sand-accent'
-                      : 'bg-sand-surface border-sand-border text-sand-text-secondary hover:text-sand-text hover:bg-sand-surface-secondary/40'
-                  }`}
-                >
-                  {count >= 1000000 ? '1,000,000' : count.toLocaleString()}
-                </button>
+            <label className="block font-semibold text-sand-text mb-1">DAA Module</label>
+            <select
+              value={moduleName}
+              onChange={e => setModuleName(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+            >
+              {BENCHMARK_MODULES.map(m => (
+                <option key={m.id} value={m.id}>
+                  {m.label}
+                </option>
               ))}
-            </div>
-            <p className="mt-1.5 text-[11px] text-sand-text-secondary">
-              Total synthetic notifications injected into the dispatcher queue during the trial.
-            </p>
+            </select>
           </div>
 
-          {/* 2. Scheduling Strategy */}
           <div>
-            <label className="block text-xs font-semibold text-sand-text mb-2">
-              Target Scheduling Strategy
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {[
-                { id: 'fifo', label: 'FIFO Queue', desc: 'Linear queue O(1) / O(1)' },
-                { id: 'sorted_list', label: 'Sorted List', desc: 'Sequential order O(n) / O(1)' },
-                { id: 'binary_heap', label: 'Binary Heap', desc: 'Max-Heap O(log n) / O(log n)' }
-              ].map(item => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setStrategy(item.id as SchedulingStrategy)}
-                  className={`p-3 rounded-lg border text-left transition-all ${
-                    strategy === item.id
-                      ? 'border-sand-accent bg-sand-accent-soft/30 ring-1 ring-sand-accent/30'
-                      : 'border-sand-border bg-sand-surface hover:border-sand-border-strong hover:bg-sand-surface-secondary/20'
-                  }`}
-                >
-                  <span className="text-xs font-semibold text-sand-text block">
-                    {item.label}
-                  </span>
-                  <span className="text-[10px] text-sand-text-secondary font-mono">
-                    {item.desc}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <label className="block font-semibold text-sand-text mb-1">Strategy</label>
+            <select
+              value={strategy}
+              onChange={e => setStrategy(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+            >
+              <option value="CUSTOM_BINARY_HEAP">CUSTOM_BINARY_HEAP</option>
+              <option value="HEAP_PRIORITY_QUEUE">HEAP_PRIORITY_QUEUE</option>
+              <option value="SORTED_LIST">SORTED_LIST</option>
+              <option value="FIFO">FIFO</option>
+              <option value="MERGE_SORT">MERGE_SORT</option>
+              <option value="QUICKSELECT">QUICKSELECT</option>
+            </select>
           </div>
 
-          {/* 3. Batch Size & 4. Worker Count */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-2 border-t border-sand-border">
-            {/* Batch size */}
-            <div>
-              <label className="block text-xs font-semibold text-sand-text mb-1.5">
-                Ingestion Batch Size
-              </label>
-              <select
+          <div>
+            <label className="block font-semibold text-sand-text mb-1">Workload Case</label>
+            <select
+              value={workload}
+              onChange={e => setWorkload(e.target.value)}
+              className="w-full px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+            >
+              <option value="RANDOM">RANDOM (Average Case)</option>
+              <option value="ASCENDING">ASCENDING (Best/Worst Edge)</option>
+              <option value="DESCENDING">DESCENDING (Adversarial)</option>
+              <option value="CLUSTERED">CLUSTERED (Tie Heavy)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-sand-text mb-1">Input Size (N)</label>
+            <select
+              value={n}
+              onChange={e => setN(Number(e.target.value))}
+              className="w-full px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+            >
+              <option value={25}>25 (Slot Coloring small)</option>
+              <option value={500}>500 (Knapsack / Slot)</option>
+              <option value={10000}>10,000</option>
+              <option value={50000}>50,000</option>
+              <option value={100000}>100,000</option>
+              <option value={500000}>500,000</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-sand-text mb-1">Batch Size / Workers</label>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="number"
                 value={batchSize}
                 onChange={e => setBatchSize(Number(e.target.value))}
-                className="w-full py-2 px-3 text-xs bg-sand-surface border border-sand-border rounded-md text-sand-text focus:outline-none focus:border-sand-border-strong tabular-nums"
-              >
-                <option value={1}>1 (Single element push)</option>
-                <option value={100}>100 (Micro-batch)</option>
-                <option value={500}>500 (Standard burst)</option>
-                <option value={1000}>1,000 (Bulk ingest)</option>
-              </select>
-              <p className="mt-1 text-[11px] text-sand-text-secondary">
-                Number of elements enqueued per dispatch iteration.
-              </p>
-            </div>
-
-            {/* Worker Count Slider */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-sand-text">
-                  Concurrent Worker Threads (1–16)
-                </label>
-                <span className="text-xs font-bold text-sand-text tabular-nums px-2 py-0.5 rounded bg-sand-surface border border-sand-border">
-                  {workerCount} threads
-                </span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="16"
-                step="1"
-                value={workerCount}
-                onChange={e => setWorkerCount(Number(e.target.value))}
-                className="w-full accent-sand-accent cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+                title="Batch Size"
               />
-              <p className="mt-1 text-[11px] text-sand-text-secondary">
-                Simulated parallel dispatch consumer threads.
-              </p>
+              <input
+                type="number"
+                value={workers}
+                onChange={e => setWorkers(Number(e.target.value))}
+                className="px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+                title="Workers"
+              />
             </div>
           </div>
 
-          {/* Execution Action Button */}
-          <div className="pt-4 border-t border-sand-border flex items-center justify-between">
-            <div className="text-xs text-sand-text-secondary">
-              Target: <strong className="text-sand-text">{strategy.toUpperCase()}</strong> with{' '}
-              <strong className="text-sand-text">{notificationCount.toLocaleString()}</strong> items
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowInfoBanner(true)}
-              className="px-4 py-2 text-xs font-semibold rounded-md bg-sand-surface-secondary text-sand-text-secondary border border-sand-border hover:bg-sand-muted/30 transition-colors flex items-center gap-2 cursor-pointer"
-              title="Execution requires Phase 2 backend engine"
-            >
-              <Play className="w-3.5 h-3.5 text-sand-accent" />
-              Run Benchmark (Phase 2 Ingestion)
-            </button>
+          <div>
+            <label className="block font-semibold text-sand-text mb-1">Timeout Guard (ms)</label>
+            <input
+              type="number"
+              value={timeoutMs}
+              onChange={e => setTimeoutMs(Number(e.target.value))}
+              className="w-full px-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-sand-text"
+            />
           </div>
         </div>
 
-        {/* Experiment Specifications & Overview (Right col) */}
-        <div className="space-y-4">
-          <div className="bg-sand-surface border border-sand-border rounded-lg p-5 shadow-subtle space-y-4">
-            <h3 className="text-xs font-semibold text-sand-text-secondary uppercase tracking-wider">
-              DAA Evaluation Criteria
-            </h3>
-
-            <div className="space-y-2.5 text-xs text-sand-text leading-relaxed">
-              <div className="p-3 rounded-md bg-sand-surface-secondary/40 border border-sand-border">
-                <strong className="text-sand-accent block mb-0.5">Time Complexity:</strong>
-                Empirical vs theoretical curve comparisons as N scales from 10k to 1M items.
-              </div>
-
-              <div className="p-3 rounded-md bg-sand-surface-secondary/40 border border-sand-border">
-                <strong className="text-sand-accent block mb-0.5">Memory Footprint:</strong>
-                Cache locality and node reference overhead of Binary Heap vs Linked List.
-              </div>
-
-              <div className="p-3 rounded-md bg-sand-surface-secondary/40 border border-sand-border">
-                <strong className="text-sand-accent block mb-0.5">Dispatch Inversion:</strong>
-                Frequency of high-priority tasks delayed behind lower-tier items.
-              </div>
-            </div>
-          </div>
-        </div>
+        {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
       </div>
 
-      {/* Future Result Metrics Placeholders & Layout */}
-      <div className="bg-sand-surface border border-sand-border rounded-lg p-5 sm:p-6 shadow-subtle space-y-6">
-        <div>
-          <h3 className="text-sm font-semibold text-sand-text">
-            Experimental Output Dashboard Layout
+      {/* Results Table */}
+      <div className="bg-sand-surface border border-sand-border rounded-xl shadow-subtle overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-sand-border flex items-center justify-between">
+          <h3 className="text-sm font-bold text-sand-text">
+            Measured Benchmark Results ({results.length})
           </h3>
-          <p className="text-xs text-sand-text-secondary">
-            Structured placeholder areas ready for Phase 2 benchmark trial telemetry.
-          </p>
+          <span className="text-[11px] text-sand-text-secondary">
+            Zero I/O — executes pure Java DAA modules in-memory
+          </span>
         </div>
 
-        {/* 6 Metric Placeholders */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {[
-            { label: 'Execution Time', unit: 'ms' },
-            { label: 'Throughput', unit: 'ops/sec' },
-            { label: 'Avg Waiting Time', unit: 'ms' },
-            { label: 'Max Queue Depth', unit: 'items' },
-            { label: 'Processed Count', unit: 'items' },
-            { label: 'Failure Rate', unit: '%' }
-          ].map(m => (
-            <div
-              key={m.label}
-              className="p-3 rounded-lg border border-dashed border-sand-border bg-sand-surface-secondary/20 text-center"
-            >
-              <span className="text-[11px] text-sand-text-secondary block mb-1">
-                {m.label}
-              </span>
-              <div className="font-mono text-base font-semibold text-sand-text-secondary/70">
-                -- {m.unit}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Comparison Chart and Results Table Placeholder Area */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-2">
-          {/* Chart Placeholder */}
-          <div className="border border-dashed border-sand-border rounded-lg p-8 flex flex-col items-center justify-center text-center bg-sand-surface-secondary/10 min-h-[220px]">
-            <BarChart2 className="w-8 h-8 text-sand-text-secondary/60 mb-2" />
-            <h4 className="text-xs font-semibold text-sand-text mb-1">
-              Multi-Strategy Comparative Curves
-            </h4>
-            <p className="text-[11px] text-sand-text-secondary max-w-xs">
-              Overlay of FIFO vs Sorted List vs Binary Heap throughput will populate after trials run.
-            </p>
+        {results.length === 0 ? (
+          <div className="p-8 text-center text-xs text-sand-text-secondary">
+            Click <strong>Run Live Benchmark</strong> above to measure real execution time &amp; throughput.
           </div>
-
-          {/* Table Placeholder */}
-          <div className="border border-dashed border-sand-border rounded-lg p-8 flex flex-col items-center justify-center text-center bg-sand-surface-secondary/10 min-h-[220px]">
-            <TableIcon className="w-8 h-8 text-sand-text-secondary/60 mb-2" />
-            <h4 className="text-xs font-semibold text-sand-text mb-1">
-              Trial Breakdown Data Grid
-            </h4>
-            <p className="text-[11px] text-sand-text-secondary max-w-xs">
-              Individual batch run timings, heap sift counts, and thread utilization logs.
-            </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-sand-surface-secondary/70 border-b border-sand-border text-sand-text-secondary">
+                  <th className="py-2.5 px-4">Module</th>
+                  <th className="py-2.5 px-4">Strategy / Workload</th>
+                  <th className="py-2.5 px-4">N</th>
+                  <th className="py-2.5 px-4">Status</th>
+                  <th className="py-2.5 px-4">Mean Time</th>
+                  <th className="py-2.5 px-4">Throughput</th>
+                  <th className="py-2.5 px-4">Extra Metrics</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-sand-border">
+                {results.map((r, i) => (
+                  <tr key={i} className="hover:bg-sand-surface-secondary/40">
+                    <td className="py-2.5 px-4 font-semibold text-sand-text">{r.module}</td>
+                    <td className="py-2.5 px-4 text-sand-text-secondary">
+                      {r.strategy} · {r.workload}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono">{r.n.toLocaleString()}</td>
+                    <td className="py-2.5 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold text-[11px] ${
+                          r.status === 'ok'
+                            ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                            : 'bg-rose-500/15 text-rose-800 dark:text-rose-300'
+                        }`}
+                      >
+                        {r.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-sand-accent" />
+                        {r.meanTimeMs.toFixed(3)} ± {r.stdevTimeMs.toFixed(3)} ms
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono">
+                      <span className="inline-flex items-center gap-1">
+                        <Zap className="w-3 h-3 text-sand-accent" />
+                        {Math.round(r.meanThroughputPerSec).toLocaleString()} /s
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono text-[11px] text-sand-text-secondary">
+                      {JSON.stringify(r.extraMetrics)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

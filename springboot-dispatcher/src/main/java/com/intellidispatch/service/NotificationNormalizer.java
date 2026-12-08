@@ -46,7 +46,7 @@ public class NotificationNormalizer {
                 ? inferCategory(platform, lowerMsg)
                 : request.getCategory().trim();
 
-        int urgency = deriveUrgency(request.getUrgency(), lowerMsg);
+        int urgency = deriveUrgency(request.getUrgency(), senderType, lowerMsg);
         int baseImportance = deriveBaseImportance(request.getBaseImportance(), senderType, category);
         double deadlineHours = deriveDeadlineHours(request.getDeadlineHours(), lowerMsg);
         int processingCostMs = request.getProcessingCostMs() != null
@@ -78,12 +78,20 @@ public class NotificationNormalizer {
         return notification;
     }
 
-    private static int deriveUrgency(Integer explicitUrgency, String lowerMsg) {
-        int base = explicitUrgency != null ? clampInt(explicitUrgency, 1, 5) : 3;
-        if (containsAny(lowerMsg, "critical", "outage", "emergency", "immediately", "sev1", "p0")) {
+    private static int deriveUrgency(Integer explicitUrgency, String senderType, String lowerMsg) {
+        int defaultUrgency = ("User".equalsIgnoreCase(senderType) || "Friend".equalsIgnoreCase(senderType)) ? 2 : 3;
+        int base = explicitUrgency != null ? clampInt(explicitUrgency, 1, 5) : defaultUrgency;
+        if (containsAny(lowerMsg,
+                "critical", "outage", "emergency", "immediately", "sev1", "p0",
+                "accident", "hospital", "crashed", "broke down", "stuck", "help me", "server down")) {
             base = Math.max(base, 5);
-        } else if (containsAny(lowerMsg, "urgent", "asap", "deadline", "due", "overdue", "action required")) {
+        } else if (containsAny(lowerMsg,
+                "urgent", "asap", "deadline", "due", "overdue", "action required",
+                "viva", "exam", "quiz", "interview", "submit", "submission", "call me", "rescheduled")) {
             base = Math.max(base, 4);
+        } else if (containsAny(lowerMsg,
+                "coffee", "meme", "gaming", "party", "weekend", "movie", "discount", "newsletter", "sale")) {
+            base = Math.min(base, 2);
         }
         return clampInt(base, 1, 5);
     }
@@ -92,9 +100,16 @@ public class NotificationNormalizer {
         if (explicitImportance != null) {
             return clampInt(explicitImportance, 1, 5);
         }
-        if ("Professor".equalsIgnoreCase(senderType) || "Security".equalsIgnoreCase(category)
+        if ("Professor".equalsIgnoreCase(senderType)
+                || "Family".equalsIgnoreCase(senderType)
+                || "Manager".equalsIgnoreCase(senderType)
+                || "Client".equalsIgnoreCase(senderType)
+                || "Security".equalsIgnoreCase(category)
                 || "System".equalsIgnoreCase(category)) {
             return 4;
+        }
+        if ("User".equalsIgnoreCase(senderType) || "Friend".equalsIgnoreCase(senderType)) {
+            return 2;
         }
         return 3;
     }
@@ -113,14 +128,20 @@ public class NotificationNormalizer {
             String val = hourMatcher.group(1) != null ? hourMatcher.group(1) : hourMatcher.group(2);
             return Math.max(0.1, Double.parseDouble(val));
         }
-        if (containsAny(lowerMsg, "immediately", "right now", "asap")) {
+        if (containsAny(lowerMsg, "immediately", "right now", "asap", "emergency", "call me", "hospital", "broke down")) {
             return 1.0;
+        }
+        if (containsAny(lowerMsg, "viva", "interview", "exam", "quiz")) {
+            return 4.0;
         }
         if (containsAny(lowerMsg, "today", "tonight", "eod")) {
             return 6.0;
         }
         if (containsAny(lowerMsg, "tomorrow")) {
             return 24.0;
+        }
+        if (containsAny(lowerMsg, "coffee", "meme", "gaming", "weekend", "party", "newsletter", "sale")) {
+            return 48.0;
         }
         return 24.0;
     }
@@ -130,7 +151,7 @@ public class NotificationNormalizer {
             case "telegram", "whatsapp" -> "Chat";
             case "github" -> "GitHub";
             case "gmail" -> "Email";
-            case "instagram", "x" -> "Social";
+            case "instagram", "x", "linkedin" -> "Social";
             default -> "System";
         };
     }
@@ -139,6 +160,15 @@ public class NotificationNormalizer {
         String lowerSender = sender.toLowerCase(Locale.ROOT);
         if (containsAny(lowerSender, "prof", "dr.", "faculty", "dean")) {
             return "Professor";
+        }
+        if (containsAny(lowerSender, "mom", "dad", "mother", "father", "sister", "brother", "family", "parents")) {
+            return "Family";
+        }
+        if (containsAny(lowerSender, "manager", "lead", "director", "ceo", "hod")) {
+            return "Manager";
+        }
+        if (containsAny(lowerSender, "client", "customer", "placement", "hr", "recruiter")) {
+            return "Client";
         }
         if (containsAny(lowerSender, "bot", "github", "ci", "alert", "noreply", "system", "monitor")) {
             return "Automated";

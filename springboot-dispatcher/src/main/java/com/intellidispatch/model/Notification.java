@@ -89,6 +89,12 @@ public class Notification {
     @Column(name = "processed_at")
     private Instant processedAt;
 
+    @Column(name = "rating_source", length = 64)
+    private String ratingSource;
+
+    @Column(name = "ai_reason", length = 255)
+    private String aiReason;
+
     public Notification() {
     }
 
@@ -258,5 +264,21 @@ public class Notification {
 
     public void setProcessedAt(Instant processedAt) {
         this.processedAt = processedAt;
+    }
+
+    public String getRatingSource() {
+        return ratingSource;
+    }
+
+    public void setRatingSource(String ratingSource) {
+        this.ratingSource = ratingSource;
+    }
+
+    public String getAiReason() {
+        return aiReason;
+    }
+
+    public void setAiReason(String aiReason) {
+        this.aiReason = aiReason;
     }
 }

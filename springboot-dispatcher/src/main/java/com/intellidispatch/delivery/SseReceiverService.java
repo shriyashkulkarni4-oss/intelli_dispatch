@@ -39,13 +39,21 @@ public class SseReceiverService {
     }
 
     public void publishProcessed(NotificationResponse notification) {
+        broadcast("notification", notification);
+    }
+
+    public void publishIngested(NotificationResponse notification) {
+        broadcast("ingested", notification);
+    }
+
+    private void broadcast(String eventName, NotificationResponse notification) {
         if (emitters.isEmpty()) {
             return;
         }
         for (SseEmitter emitter : emitters) {
             try {
                 emitter.send(SseEmitter.event()
-                        .name("notification")
+                        .name(eventName)
                         .id(String.valueOf(notification.id()))
                         .data(notification));
             } catch (Exception ex) {

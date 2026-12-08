@@ -1,458 +1,556 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Bell,
-  Clock,
+  ArrowUpDown,
   CheckCircle2,
-  XCircle,
-  BarChart,
-  Zap,
-  ArrowRight,
-  Info,
-  Eye,
-  Layers
+  Clock,
+  Crown,
+  PauseCircle,
+  Search,
+  Send,
+  ShieldAlert,
+  Sparkles,
+  Tag,
+  Trash2,
+  User,
 } from 'lucide-react';
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  BarChart as RechartsBarChart,
-  Bar,
-  CartesianGrid
-} from 'recharts';
 import { useNotifications } from '../state/NotificationProvider';
-import { useTheme } from '../state/ThemeProvider';
-import { KpiCard } from '../components/cards/KpiCard';
-import { StatusBadge } from '../components/feedback/StatusBadge';
 import { PriorityBadge } from '../components/cards/PriorityBadge';
+import { StatusBadge } from '../components/feedback/StatusBadge';
 import { NotificationDetailModal } from '../components/dialogs/NotificationDetailModal';
-import { NotificationItem, NotificationStatus } from '../types/notification';
-import { formatRelativeTime } from '../utils/formatters';
+import { EmptyState } from '../components/feedback/EmptyState';
+import { PlatformLogo } from '../components/icons/PlatformLogos';
+import { RankedNotification, RankingLens } from '../types/notification';
+import { formatDate, formatDeadline, formatRelativeTime } from '../utils/formatters';
+import { getPlatformMeta } from '../utils/platformMeta';
+
+const PLATFORM_TABS = [
+  { id: 'all', label: 'All' },
+  { id: 'whatsapp', label: 'WhatsApp' },
+  { id: 'telegram', label: 'Telegram' },
+  { id: 'gmail', label: 'Gmail' },
+  { id: 'linkedin', label: 'LinkedIn' },
+  { id: 'instagram', label: 'Instagram' },
+];
+
+const LENS_OPTIONS: { id: RankingLens; label: string }[] = [
+  { id: 'smart', label: 'Smart Rank (MergeSort)' },
+  { id: 'priority', label: 'Priority Score (MergeSort)' },
+  { id: 'edf', label: 'Earliest Deadline (EDF)' },
+  { id: 'knapsack', label: 'Best Batch (0/1 Knapsack DP)' },
+  { id: 'fifo', label: 'Arrival Order (FIFO)' },
+];
 
 export const OverviewPage: React.FC = () => {
   const navigate = useNavigate();
-  const { notifications, stats, updateStatus } = useNotifications();
-  const { theme } = useTheme();
+  const {
+    notifications,
+    daaInsights,
+    availability,
+    updateAvailability,
+    lens,
+    setLens,
+    platformFilter,
+    setPlatformFilter,
+    stats,
+    loading,
+    error,
+    clearAllNotifications,
+    refreshAll,
+  } = useNotifications();
 
-  const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showHeld, setShowHeld] = useState(true);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [mobileModalItem, setMobileModalItem] = useState<RankedNotification | null>(null);
 
-  // Recent 6 notifications
-  const recentNotifications = useMemo(() => {
-    return [...notifications].slice(0, 6);
-  }, [notifications]);
+  useEffect(() => {
+    const mode = availability?.mode || 'AVAILABLE';
+    setShowHeld(mode === 'AVAILABLE');
+  }, [availability?.mode]);
 
-  // Chart data: Volume over past intervals (simulated buckets from dataset)
-  const volumeData = useMemo(() => {
-    const buckets = [
-      { time: '08:00', count: 4 },
-      { time: '10:00', count: 7 },
-      { time: '12:00', count: 12 },
-      { time: '14:00', count: 18 },
-      { time: '16:00', count: 15 },
-      { time: '18:00', count: 22 },
-      { time: '20:00', count: notifications.length }
-    ];
-    return buckets;
-  }, [notifications.length]);
-
-  // Chart data: Status distribution
-  const statusPieData = useMemo(() => {
-    return [
-      { name: 'Processed', value: stats.processed, color: '#47775C' },
-      { name: 'Pending', value: stats.pending, color: '#946A2D' },
-      { name: 'Processing', value: stats.processing, color: '#526C83' },
-      { name: 'Failed', value: stats.failed, color: '#A84D46' },
-    ];
-  }, [stats]);
-
-  // Chart data: Priority distribution tiers
-  const priorityTierData = useMemo(() => {
-    let low = 0, medium = 0, high = 0, critical = 0;
-    notifications.forEach(n => {
-      if (n.priorityScore >= 90) critical++;
-      else if (n.priorityScore >= 70) high++;
-      else if (n.priorityScore >= 40) medium++;
-      else low++;
+  const visibleItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return notifications.filter(item => {
+      if (!showHeld && item.breakdown?.deferredByAvailability) return false;
+      if (q) {
+        return (
+          item.sender.toLowerCase().includes(q) ||
+          item.message.toLowerCase().includes(q) ||
+          item.platform.toLowerCase().includes(q)
+        );
+      }
+      return true;
     });
+  }, [notifications, showHeld, searchQuery]);
 
-    return [
-      { tier: 'Low (0-39)', count: low, fill: '#74695E' },
-      { tier: 'Medium (40-69)', count: medium, fill: '#526C83' },
-      { tier: 'High (70-89)', count: high, fill: '#946A2D' },
-      { tier: 'Critical (90+)', count: critical, fill: '#A84D46' },
-    ];
-  }, [notifications]);
+  useEffect(() => {
+    if (visibleItems.length === 0) {
+      setSelectedId(null);
+      return;
+    }
+    if (!selectedId || !visibleItems.some(n => n.id === selectedId)) {
+      setSelectedId(visibleItems[0].id);
+    }
+  }, [visibleItems, selectedId]);
 
-  const gridColor = theme === 'dark' ? '#393129' : '#E5DCD0';
-  const textColor = theme === 'dark' ? '#C1B4A5' : '#74695E';
-  const tooltipBg = theme === 'dark' ? '#2D2722' : '#FFFCF7';
-  const tooltipBorder = theme === 'dark' ? '#4A4037' : '#C7B59D';
+  const activeItem = useMemo(
+    () => visibleItems.find(n => n.id === selectedId) || visibleItems[0] || null,
+    [visibleItems, selectedId]
+  );
+
+  const urgentCount = useMemo(
+    () => notifications.filter(n => n.deadlineHours <= 4 || n.urgency >= 4).length,
+    [notifications]
+  );
+
+  const openSendPage = () => {
+    navigate('/send');
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Header section */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-sand-border">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl sm:text-2xl font-bold text-sand-text">
-              Overview
-            </h2>
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sand-surface-secondary text-sand-text-secondary border border-sand-border">
-              Simulated Operations
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-sand-text-secondary mt-1">
-            Monitor notification activity, priority distribution, and dispatch status.
-          </p>
-        </div>
-
-        <button
-          onClick={() => navigate('/submit')}
-          className="inline-flex items-center justify-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md bg-sand-accent text-white dark:text-sand-text hover:bg-sand-accent-hover transition-colors shadow-sm self-start sm:self-auto"
-        >
-          Submit Notification
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* KPI Cards Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
-        <KpiCard
-          label="Total"
-          value={stats.total}
-          description="All recorded items"
-          icon={Bell}
-        />
-        <KpiCard
-          label="Pending"
-          value={stats.pending}
-          description="Queued for dispatch"
-          icon={Clock}
-          variant="warning"
-        />
-        <KpiCard
-          label="Processing"
-          value={stats.processing}
-          description="In active buffer"
-          icon={Layers}
-          variant="info"
-        />
-        <KpiCard
-          label="Processed"
-          value={stats.processed}
-          description="Successfully sent"
-          icon={CheckCircle2}
-          variant="success"
-        />
-        <KpiCard
-          label="Failed"
-          value={stats.failed}
-          description="Delivery errors"
-          icon={XCircle}
-          variant="danger"
-        />
-        <KpiCard
-          label="Avg Priority"
-          value={stats.avgPriority}
-          description="Score mean (0-100)"
-          icon={BarChart}
-        />
-      </div>
-
-      {/* Analytical Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* A. Volume Over Time */}
-        <div className="lg:col-span-2 bg-sand-surface border border-sand-border rounded-lg p-5 shadow-subtle flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-semibold text-sand-text">
-                Notification Volume Over Time
-              </h3>
-              <p className="text-xs text-sand-text-secondary">
-                Cumulative notifications logged throughout the day
-              </p>
-            </div>
-            <span className="text-[11px] text-sand-text-secondary px-2 py-0.5 bg-sand-surface-secondary rounded border border-sand-border">
-              Illustrative 24h Window
-            </span>
-          </div>
-
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={volumeData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="sandVolumeGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={theme === 'dark' ? '#C3A17D' : '#98724F'} stopOpacity={0.4} />
-                    <stop offset="95%" stopColor={theme === 'dark' ? '#C3A17D' : '#98724F'} stopOpacity={0.0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="time" stroke={textColor} fontSize={11} tickLine={false} />
-                <YAxis stroke={textColor} fontSize={11} tickLine={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: tooltipBg,
-                    borderColor: tooltipBorder,
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    color: textColor
-                  }}
-                  formatter={(val: any) => [`${val} notifications`, 'Volume']}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="count"
-                  stroke={theme === 'dark' ? '#C3A17D' : '#98724F'}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#sandVolumeGrad)"
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* B. Notification Status Distribution */}
-        <div className="bg-sand-surface border border-sand-border rounded-lg p-5 shadow-subtle flex flex-col justify-between">
-          <div className="mb-2">
-            <h3 className="text-sm font-semibold text-sand-text">
-              Status Distribution
-            </h3>
-            <p className="text-xs text-sand-text-secondary">
-              Breakdown across execution phases
-            </p>
-          </div>
-
-          <div className="h-52 w-full flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={statusPieData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={50}
-                  outerRadius={75}
-                  paddingAngle={3}
-                  dataKey="value"
-                >
-                  {statusPieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: tooltipBg,
-                    borderColor: tooltipBorder,
-                    borderRadius: '8px',
-                    fontSize: '12px'
-                  }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-
-          {/* Custom Legend */}
-          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-sand-border text-xs">
-            {statusPieData.map(item => (
-              <div key={item.name} className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                <span className="text-sand-text-secondary">{item.name}:</span>
-                <span className="font-semibold text-sand-text tabular-nums">{item.value}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Priority Distribution and Queue Summary Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* C. Priority Distribution */}
-        <div className="lg:col-span-2 bg-sand-surface border border-sand-border rounded-lg p-5 shadow-subtle">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-sm font-semibold text-sand-text">
-                Priority Distribution Tiers
-              </h3>
-              <p className="text-xs text-sand-text-secondary">
-                Simulated priority scores clustered into operational urgency tiers
-              </p>
-            </div>
-            <span className="text-[11px] text-sand-text-secondary flex items-center gap-1">
-              <Info className="w-3.5 h-3.5" /> Deterministic Formula
-            </span>
-          </div>
-
-          <div className="h-56 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <RechartsBarChart data={priorityTierData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="tier" stroke={textColor} fontSize={11} tickLine={false} />
-                <YAxis stroke={textColor} fontSize={11} tickLine={false} allowDecimals={false} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: tooltipBg,
-                    borderColor: tooltipBorder,
-                    borderRadius: '8px',
-                    fontSize: '12px'
-                  }}
-                  formatter={(val: any) => [`${val} notifications`, 'Count']}
-                />
-                <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                  {priorityTierData.map((entry, index) => (
-                    <Cell key={`tier-${index}`} fill={entry.fill} />
-                  ))}
-                </Bar>
-              </RechartsBarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Queue Health & Dispatch Throughput Summary */}
-        <div className="bg-sand-surface border border-sand-border rounded-lg p-5 shadow-subtle flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-semibold text-sand-text">
-                Queue Health Summary
-              </h3>
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-status-success-bg text-status-success-text border border-current/20">
-                Nominal
-              </span>
-            </div>
-
-            <p className="text-xs text-sand-text-secondary mb-4 leading-relaxed">
-              Real-time snapshot derived from the shared client dataset. Dispatch workers will process pending queues when Phase 2 is connected.
-            </p>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between p-2 rounded bg-sand-surface-secondary/40 border border-sand-border text-xs">
-                <span className="text-sand-text-secondary">Awaiting Dispatch</span>
-                <span className="font-semibold text-sand-text tabular-nums">{stats.pending} items</span>
-              </div>
-              <div className="flex items-center justify-between p-2 rounded bg-sand-surface-secondary/40 border border-sand-border text-xs">
-                <span className="text-sand-text-secondary">In Processing Buffer</span>
-                <span className="font-semibold text-sand-text tabular-nums">{stats.processing} items</span>
-              </div>
-              <div className="flex items-center justify-between p-2 rounded bg-sand-surface-secondary/40 border border-sand-border text-xs">
-                <span className="text-sand-text-secondary">Successfully Completed</span>
-                <span className="font-semibold text-sand-text tabular-nums">{stats.processed} items</span>
-              </div>
-              <div className="flex items-center justify-between p-2 rounded bg-sand-surface-secondary/40 border border-sand-border text-xs">
-                <span className="text-sand-text-secondary">Dispatch Failures</span>
-                <span className="font-semibold text-sand-text tabular-nums text-status-failed-text">{stats.failed} items</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-4 pt-3 border-t border-sand-border flex items-center justify-between text-xs">
-            <span className="text-sand-text-secondary flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-sand-accent" />
-              Throughput
-            </span>
-            <span className="font-medium text-sand-text tabular-nums">
-              {stats.simulatedThroughput}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Recent Notifications Table */}
-      <div className="bg-sand-surface border border-sand-border rounded-lg shadow-subtle overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-sand-border flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-sand-text">
-              Recent Notifications
-            </h3>
-            <p className="text-xs text-sand-text-secondary">
-              Latest items received by the dispatch monitoring engine
-            </p>
-          </div>
+    <div className="space-y-4">
+      {error && (
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-800 dark:text-rose-300 text-xs flex items-center justify-between gap-4">
+          <span>{error}</span>
           <button
-            onClick={() => navigate('/notifications')}
-            className="text-xs font-medium text-sand-accent hover:text-sand-accent-hover inline-flex items-center gap-1 transition-colors"
+            onClick={() => refreshAll()}
+            className="px-3 py-1 rounded-md bg-rose-600 text-white font-semibold"
           >
-            View all
-            <ArrowRight className="w-3.5 h-3.5" />
+            Retry
           </button>
         </div>
+      )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-sand-border bg-sand-surface-secondary/40 text-sand-text-secondary uppercase text-[11px] tracking-wider">
-                <th className="py-2.5 px-4 font-semibold">ID</th>
-                <th className="py-2.5 px-4 font-semibold">Source</th>
-                <th className="py-2.5 px-4 font-semibold">Message Preview</th>
-                <th className="py-2.5 px-4 font-semibold">Category</th>
-                <th className="py-2.5 px-4 font-semibold">Priority</th>
-                <th className="py-2.5 px-4 font-semibold">Status</th>
-                <th className="py-2.5 px-4 font-semibold">Time</th>
-                <th className="py-2.5 px-4 font-semibold text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-sand-border">
-              {recentNotifications.map(item => (
-                <tr
-                  key={item.id}
-                  onClick={() => setSelectedNotification(item)}
-                  className="hover:bg-sand-surface-secondary/30 cursor-pointer transition-colors"
+      {/* Compact Toolbar: Search, Platforms, Sort Lens */}
+      <div className="bg-sand-surface border border-sand-border rounded-xl p-3.5 shadow-subtle space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-sand-text-secondary absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search sender, message, or platform..."
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-sand-surface-secondary border border-sand-border text-xs text-sand-text focus:outline-none focus:ring-1 focus:ring-sand-accent"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sand-surface-secondary border border-sand-border text-xs">
+              <ArrowUpDown className="w-3.5 h-3.5 text-sand-accent" />
+              <select
+                value={lens}
+                onChange={e => setLens(e.target.value as RankingLens)}
+                aria-label="Ranking order"
+                className="bg-transparent font-semibold text-sand-text focus:outline-none cursor-pointer"
+              >
+                {LENS_OPTIONS.map(opt => (
+                  <option key={opt.id} value={opt.id} className="bg-sand-surface text-sand-text">
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              onClick={openSendPage}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-sand-surface-secondary hover:bg-sand-muted/50 text-sand-text border border-sand-border transition-colors"
+            >
+              <Send className="w-3.5 h-3.5 text-sand-accent" />
+              Send Message
+            </button>
+
+            {notifications.length > 0 && (
+              <button
+                onClick={() => clearAllNotifications()}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-sand-border text-sand-text-secondary hover:text-rose-600 hover:border-rose-400/50 transition-colors"
+                title="Clear inbox"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-sand-border/70">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {PLATFORM_TABS.map(tab => {
+              const active = platformFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setPlatformFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition-all ${
+                    active
+                      ? 'bg-sand-text text-sand-bg border-sand-text shadow-sm'
+                      : 'bg-sand-surface-secondary/70 text-sand-text-secondary border-sand-border hover:text-sand-text'
+                  }`}
                 >
-                  <td className="py-3 px-4 font-mono font-medium text-sand-text">
-                    {item.id}
-                  </td>
-                  <td className="py-3 px-4 font-medium text-sand-text">
-                    {item.source}
-                  </td>
-                  <td className="py-3 px-4 max-w-xs truncate text-sand-text-secondary" title={item.message}>
-                    {item.message}
-                  </td>
-                  <td className="py-3 px-4 text-sand-text-secondary">
-                    {item.category}
-                  </td>
-                  <td className="py-3 px-4">
-                    <PriorityBadge score={item.priorityScore} showTier={false} />
-                  </td>
-                  <td className="py-3 px-4">
-                    <StatusBadge status={item.status} size="sm" />
-                  </td>
-                  <td className="py-3 px-4 text-sand-text-secondary tabular-nums whitespace-nowrap">
-                    {formatRelativeTime(item.createdAt)}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedNotification(item);
-                      }}
-                      className="p-1 rounded text-sand-text-secondary hover:text-sand-text hover:bg-sand-muted/40 transition-colors"
-                      title="Inspect Notification Details"
-                    >
-                      <Eye className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  {tab.id !== 'all' && <PlatformLogo platform={tab.id} className="w-3.5 h-3.5" />}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-3 text-[11px] text-sand-text-secondary">
+            <span>
+              <strong className="text-sand-text tabular-nums">{stats.visibleCount}</strong> surfaced
+            </span>
+            <span>·</span>
+            <span>
+              <strong className="text-sand-text tabular-nums">{urgentCount}</strong> urgent
+            </span>
+            {stats.deferredCount > 0 && (
+              <>
+                <span>·</span>
+                <button
+                  onClick={() => setShowHeld(v => !v)}
+                  className="text-amber-700 dark:text-amber-300 font-semibold hover:underline"
+                >
+                  {showHeld ? `Hide ${stats.deferredCount} held` : `Show ${stats.deferredCount} held`}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Detail Modal */}
+      {/* Live DAA Insights Bar */}
+      {daaInsights && daaInsights.itemCount > 0 && (
+        <div className="bg-sand-surface border border-sand-border rounded-xl px-4 py-2.5 shadow-subtle flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="font-semibold text-sand-text flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-sand-accent" />
+            Live DAA Engine:
+          </span>
+          <div className="flex flex-wrap items-center gap-2 text-sand-text-secondary">
+            <span className="px-2 py-0.5 rounded bg-sand-surface-secondary border border-sand-border">
+              <strong className="text-sand-text">Binary Heap</strong> Top #{daaInsights.heapTopId}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-sand-surface-secondary border border-sand-border">
+              <strong className="text-sand-text">Inversions</strong> {daaInsights.priorityInversions} reordered vs FIFO
+            </span>
+            <span className="px-2 py-0.5 rounded bg-sand-surface-secondary border border-sand-border">
+              <strong className="text-sand-text">Quickselect</strong> Top-{daaInsights.quickselectTopKIds.length} urgent
+            </span>
+            <span className="px-2 py-0.5 rounded bg-sand-surface-secondary border border-sand-border">
+              <strong className="text-sand-text">EDF</strong> {daaInsights.edfMissedDeadlines} missed
+            </span>
+            <span className="px-2 py-0.5 rounded bg-sand-surface-secondary border border-sand-border">
+              <strong className="text-sand-text">Knapsack DP</strong> {daaInsights.knapsackSelectedIds.length} optimal ({daaInsights.knapsackTotalCostMs}ms/{daaInsights.knapsackBudgetMs}ms)
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Main Split-Pane Inbox */}
+      {loading ? (
+        <div className="p-12 text-center text-sm text-sand-text-secondary bg-sand-surface border border-sand-border rounded-xl">
+          Syncing your priority inbox...
+        </div>
+      ) : visibleItems.length === 0 && notifications.length > 0 ? (
+        <div className="bg-sand-surface border border-sand-border rounded-xl p-8 text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 flex items-center justify-center mx-auto">
+            <PauseCircle className="w-6 h-6" />
+          </div>
+          <h3 className="text-sm font-bold text-sand-text">
+            Quiet in {availability?.mode.replace('_', ' ')} Mode
+          </h3>
+          <p className="text-xs text-sand-text-secondary max-w-md mx-auto">
+            All <strong>{stats.deferredCount}</strong> incoming message(s) fell below your cutoff threshold and are safely held so you aren&apos;t interrupted.
+          </p>
+          <div className="flex items-center justify-center gap-2.5 pt-1">
+            <button
+              onClick={() => setShowHeld(true)}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-sand-surface-secondary border border-sand-border text-sand-text hover:bg-sand-muted/50"
+            >
+              Peek Held Messages
+            </button>
+            <button
+              onClick={() => updateAvailability({ mode: 'AVAILABLE' })}
+              className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-sand-accent text-white hover:opacity-90"
+            >
+              Switch to Available
+            </button>
+          </div>
+        </div>
+      ) : visibleItems.length === 0 ? (
+        <div className="bg-sand-surface border border-sand-border rounded-xl p-8">
+          <EmptyState
+            title="Waiting for real-time messages"
+            description="Open Send Message from the sidebar, double-click WhatsApp, Telegram, Gmail, LinkedIn, GitHub, X, or Instagram, search a contact, and send a live message."
+            actionText="Send a Message"
+            onAction={openSendPage}
+          />
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* Left: Ranked Message Feed */}
+          <div className="lg:col-span-7 space-y-2.5">
+            {visibleItems.map((item, idx) => {
+              const meta = getPlatformMeta(item.platform);
+              const b = item.breakdown;
+              const held = b?.deferredByAvailability;
+              const isSelected = activeItem?.id === item.id;
+
+              return (
+                <div
+                  key={item.id}
+                  onClick={() => {
+                    setSelectedId(item.id);
+                    if (window.innerWidth < 1024) {
+                      setMobileModalItem(item);
+                    }
+                  }}
+                  className={`cursor-pointer rounded-xl border p-4 transition-all ${
+                    isSelected
+                      ? 'bg-sand-surface border-sand-accent ring-1 ring-sand-accent shadow-md'
+                      : held
+                        ? 'bg-sand-surface/65 border-sand-border opacity-75 hover:opacity-100'
+                        : 'bg-sand-surface border-sand-border hover:border-sand-accent/50 shadow-subtle'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className="relative flex-shrink-0 mt-0.5">
+                        <div className="w-10 h-10 rounded-xl bg-sand-surface-secondary border border-sand-border flex items-center justify-center">
+                          <PlatformLogo platform={item.platform} className="w-6 h-6" />
+                        </div>
+                        <span className="absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full bg-sand-text text-sand-bg text-[10px] font-mono font-bold flex items-center justify-center shadow-sm">
+                          {idx + 1}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-sm font-bold text-sand-text truncate">
+                            {item.sender}
+                          </span>
+                          {b?.vipSender && (
+                            <Crown className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                          )}
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-sand-surface-secondary border border-sand-border text-sand-text-secondary">
+                            {item.senderType === 'User' ? 'Friend' : item.senderType}
+                          </span>
+                          <span className="text-[11px] text-sand-text-secondary">
+                            · {meta.label} · {formatRelativeTime(item.createdAt)}
+                          </span>
+                        </div>
+
+                        <p className="text-xs sm:text-sm text-sand-text/90 mt-1 line-clamp-2 leading-relaxed">
+                          {item.message}
+                        </p>
+
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                          <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-sand-surface-secondary border border-sand-border text-sand-text-secondary">
+                            <Clock className="w-3 h-3 text-sand-accent" />
+                            Due {formatDeadline(item.deadlineHours)}
+                          </span>
+                          {daaInsights?.quickselectTopKIds.includes(item.id) && (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-sand-accent/15 text-sand-accent border border-sand-accent/30 font-semibold">
+                              Top-K Urgent
+                            </span>
+                          )}
+                          {lens === 'knapsack' && daaInsights?.knapsackSelectedIds.includes(item.id) && (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30 font-semibold">
+                              DP Batch Pick
+                            </span>
+                          )}
+                          {held && (
+                            <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-medium">
+                              <PauseCircle className="w-3 h-3" /> Held ({availability?.mode.replace('_', ' ')})
+                            </span>
+                          )}
+                          {item.ratingSource?.startsWith('AI:') && (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/30 font-semibold">
+                              <Sparkles className="w-2.5 h-2.5" /> AI Rated
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+                      <PriorityBadge score={b?.effectiveScore ?? item.priorityScore} showTier={false} />
+                      <span className="text-[10px] text-sand-text-secondary font-medium">
+                        Urgency {item.urgency}/5
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Right: Sticky Live Priority Inspector */}
+          <div className="hidden lg:block lg:col-span-5 sticky top-20">
+            {activeItem && (
+              <div className="bg-sand-surface border border-sand-border rounded-xl shadow-subtle overflow-hidden">
+                <div className="p-5 border-b border-sand-border bg-sand-surface-secondary/40 flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-xl bg-sand-surface border border-sand-border flex items-center justify-center shadow-sm flex-shrink-0">
+                      <PlatformLogo platform={activeItem.platform} className="w-6 h-6" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h3 className="text-sm font-bold text-sand-text truncate">
+                          {activeItem.sender}
+                        </h3>
+                        {activeItem.breakdown?.vipSender && (
+                          <Crown className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-xs text-sand-text-secondary">
+                        {getPlatformMeta(activeItem.platform).label} ·{' '}
+                        {activeItem.senderType === 'User' ? 'Friend' : activeItem.senderType} ·{' '}
+                        {formatDate(activeItem.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <StatusBadge status={activeItem.status} size="sm" />
+                </div>
+
+                <div className="p-5 space-y-5">
+                  <div className="p-4 rounded-xl bg-sand-surface-secondary/50 border border-sand-border text-sm leading-relaxed text-sand-text">
+                    {activeItem.message}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 text-xs">
+                    <div className="p-3 rounded-lg bg-sand-surface-secondary/40 border border-sand-border">
+                      <span className="text-sand-text-secondary flex items-center gap-1 mb-0.5">
+                        <Clock className="w-3 h-3 text-sand-accent" /> Deadline
+                      </span>
+                      <strong className="text-sand-text">
+                        {formatDeadline(activeItem.deadlineHours)}
+                      </strong>
+                    </div>
+                    <div className="p-3 rounded-lg bg-sand-surface-secondary/40 border border-sand-border">
+                      <span className="text-sand-text-secondary flex items-center gap-1 mb-0.5">
+                        <ShieldAlert className="w-3 h-3 text-sand-accent" /> Urgency
+                      </span>
+                      <strong className="text-sand-text">{activeItem.urgency} / 5</strong>
+                    </div>
+                    <div className="p-3 rounded-lg bg-sand-surface-secondary/40 border border-sand-border">
+                      <span className="text-sand-text-secondary flex items-center gap-1 mb-0.5">
+                        <User className="w-3 h-3 text-sand-accent" /> Importance
+                      </span>
+                      <strong className="text-sand-text">{activeItem.baseImportance} / 5</strong>
+                    </div>
+                  </div>
+
+                  {activeItem.breakdown && (
+                    <div className="p-4 rounded-xl border border-sand-border bg-sand-surface-secondary/25 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-sand-text flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-sand-accent" />
+                          Why Ranked Here
+                        </span>
+                        <PriorityBadge score={activeItem.breakdown.effectiveScore} />
+                      </div>
+
+                      <div className="w-full h-2 rounded-full bg-sand-surface-secondary overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-sand-accent transition-all"
+                          style={{
+                            width: `${Math.min(100, Math.max(4, activeItem.breakdown.effectiveScore))}%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-5 gap-1.5 text-[11px]">
+                        <div className="p-2 rounded-lg bg-sand-surface border border-sand-border text-center">
+                          <span className="text-sand-text-secondary block">Urgency</span>
+                          <strong className="tabular-nums">+{activeItem.breakdown.urgencyPoints}</strong>
+                        </div>
+                        <div className="p-2 rounded-lg bg-sand-surface border border-sand-border text-center">
+                          <span className="text-sand-text-secondary block">Sender</span>
+                          <strong className="tabular-nums">+{activeItem.breakdown.senderPoints}</strong>
+                        </div>
+                        <div className="p-2 rounded-lg bg-sand-surface border border-sand-border text-center">
+                          <span className="text-sand-text-secondary block">Deadline</span>
+                          <strong className="tabular-nums">+{activeItem.breakdown.deadlinePoints}</strong>
+                        </div>
+                        <div className="p-2 rounded-lg bg-sand-surface border border-sand-border text-center">
+                          <span className="text-sand-text-secondary block">Platform</span>
+                          <strong className="tabular-nums">
+                            {activeItem.breakdown.platformPoints >= 0
+                              ? `+${activeItem.breakdown.platformPoints}`
+                              : activeItem.breakdown.platformPoints}
+                          </strong>
+                        </div>
+                        <div className="p-2 rounded-lg bg-sand-surface border border-sand-border text-center">
+                          <span className="text-sand-text-secondary block">Avail.</span>
+                          <strong className="tabular-nums">
+                            {activeItem.breakdown.availabilityAdjustment >= 0
+                              ? `+${activeItem.breakdown.availabilityAdjustment}`
+                              : activeItem.breakdown.availabilityAdjustment}
+                          </strong>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-xs pt-1">
+                        {activeItem.breakdown.deferredByAvailability ? (
+                          <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-medium">
+                            <PauseCircle className="w-3.5 h-3.5" />
+                            {activeItem.breakdown.availabilityDecision}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-medium">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            {activeItem.breakdown.availabilityDecision}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeItem.breakdown.reasons.map(reason => (
+                          <span
+                            key={reason}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-sand-surface border border-sand-border text-sand-text-secondary"
+                          >
+                            <Tag className="w-2.5 h-2.5 text-sand-accent" />
+                            {reason}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeItem.ratingSource && (
+                    <div className="p-2.5 rounded-lg bg-sand-surface-secondary border border-sand-border text-[11px] space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sand-text flex items-center gap-1">
+                          <Sparkles className="w-3 h-3 text-sand-accent" />
+                          Urgency &amp; Deadline Source
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-sand-surface border border-sand-border font-mono text-[10px] text-sand-text-secondary">
+                          {activeItem.ratingSource}
+                        </span>
+                      </div>
+                      {activeItem.aiReason && (
+                        <p className="text-sand-text-secondary">{activeItem.aiReason}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {activeItem.recipientUser && activeItem.recipientUser !== 'default-user' && (
+                    <div className="text-[11px] text-sand-text-secondary flex items-center gap-1.5">
+                      <Send className="w-3 h-3 text-sand-accent" />
+                      Addressed to: <strong className="text-sand-text">{activeItem.recipientUser}</strong>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       <NotificationDetailModal
-        notification={selectedNotification}
-        isOpen={Boolean(selectedNotification)}
-        onClose={() => setSelectedNotification(null)}
-        onUpdateStatus={(id, st) => {
-          updateStatus(id, st);
-          if (selectedNotification && selectedNotification.id === id) {
-            setSelectedNotification(prev => prev ? { ...prev, status: st } : null);
-          }
-        }}
+        notification={mobileModalItem}
+        isOpen={Boolean(mobileModalItem)}
+        onClose={() => setMobileModalItem(null)}
       />
     </div>
   );

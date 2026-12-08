@@ -1,159 +1,19 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IntelliDispatch — Live Receiver Dashboard (SSE)</title>
-  <style>
-    :root {
-      --bg: #F4EFE7;
-      --surface: #FFFCF7;
-      --surface2: #EEE6DB;
-      --text: #352E29;
-      --muted: #74695E;
-      --accent: #98724F;
-      --border: #E5DCD0;
-      --ok-bg: #E7F0E8;
-      --ok-text: #47775C;
-      --fail-bg: #F5E7E4;
-      --fail-text: #A84D46;
-    }
-    body {
-      margin: 0;
-      font-family: Inter, system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding: 24px;
-    }
-    .container { max-width: 1100px; margin: 0 auto; }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      flex-wrap: wrap; gap: 12px; margin-bottom: 20px;
-    }
-    h1 { margin: 0; font-size: 1.4rem; }
-    .badge {
-      padding: 4px 10px; border-radius: 999px; font-size: 0.85rem;
-      background: var(--surface2); border: 1px solid var(--border);
-    }
-    .controls {
-      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px;
-      background: var(--surface); border: 1px solid var(--border);
-      padding: 14px; border-radius: 10px;
-    }
-    button, select {
-      padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--surface2); color: var(--text); cursor: pointer; font-weight: 600;
-    }
-    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    table {
-      width: 100%; border-collapse: collapse; background: var(--surface);
-      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
-    }
-    th, td {
-      padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border);
-      font-size: 0.9rem;
-    }
-    th { background: var(--surface2); font-weight: 600; }
-    .status-SENT { background: var(--ok-bg); color: var(--ok-text); padding: 2px 8px; border-radius: 6px; font-weight: 600; }
-    .status-FAILED { background: var(--fail-bg); color: var(--fail-text); padding: 2px 8px; border-radius: 6px; font-weight: 600; }
-    .mono { font-variant-numeric: tabular-nums; font-family: ui-monospace, monospace; }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <header>
-      <div>
-        <h1>IntelliDispatch — Live Processed Stream (Stage 12 SSE)</h1>
-        <small style="color: var(--muted)">Notifications appear in exact processed completion order via <code>GET /api/stream</code></small>
-      </div>
-      <span id="sseStatus" class="badge">SSE: Connecting...</span>
-    </header>
-
-    <div class="controls">
-      <select id="strategySelect">
-        <option value="CUSTOM_BINARY_HEAP">CUSTOM_BINARY_HEAP</option>
-        <option value="HEAP_PRIORITY_QUEUE">HEAP_PRIORITY_QUEUE</option>
-        <option value="SORTED_LIST">SORTED_LIST</option>
-        <option value="FIFO">FIFO</option>
-      </select>
-      <button onclick="switchStrategy()">Switch Strategy</button>
-      <button onclick="simulateAll()">Simulate 6 Platforms</button>
-      <button class="primary" onclick="dispatchBatch()">Enqueue &amp; Dispatch Batch</button>
-      <span id="summaryText" class="badge">Processed: 0</span>
-    </div>
-
-    <table>
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>ID</th>
-          <th>Platform</th>
-          <th>Sender</th>
-          <th>Message</th>
-          <th>Score</th>
-          <th>Status</th>
-          <th>Attempts</th>
-          <th>Processed At</th>
-        </tr>
-      </thead>
-      <tbody id="feedBody"></tbody>
-    </table>
-  </div>
-
-  <script>
-    const feedBody = document.getElementById('feedBody');
-    const sseStatus = document.getElementById('sseStatus');
-    const summaryText = document.getElementById('summaryText');
-    let count = 0;
-
-    function connectSse() {
-      const es = new EventSource('/api/stream');
-      es.addEventListener('connected', () => {
-        sseStatus.textContent = 'SSE: Connected';
-      });
-      es.addEventListener('notification', (event) => {
-        const item = JSON.parse(event.data);
-        count++;
-        summaryText.textContent = 'Processed: ' + count;
-        const row = document.createElement('tr');
-        row.innerHTML = `
-          <td class="mono">${count}</td>
-          <td class="mono">${item.id}</td>
-          <td>${escapeHtml(item.platform)}</td>
-          <td>${escapeHtml(item.sender)}</td>
-          <td>${escapeHtml(item.message)}</td>
-          <td class="mono">${Number(item.priorityScore).toFixed(1)}</td>
-          <td><span class="status-${escapeHtml(item.status)}">${escapeHtml(item.status)}</span></td>
-          <td class="mono">${item.attempts}</td>
-          <td class="mono">${item.processedAt || ''}</td>
-        `;
-        feedBody.appendChild(row);
-      });
-      es.onerror = () => {
-        sseStatus.textContent = 'SSE: Reconnecting...';
-      };
-    }
-
-    async function switchStrategy() {
-      const s = document.getElementById('strategySelect').value;
-      await fetch('/api/queue/strategy/' + encodeURIComponent(s), { method: 'POST' });
-    }
-
-    async function simulateAll() {
-      await fetch('/api/simulate/all?count=1', { method: 'POST' });
-    }
-
-    async function dispatchBatch() {
-      await fetch('/api/delivery/dispatch?autoEnqueue=true&all=true', { method: 'POST' });
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    }
-
-    connectSse();
-  </script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IntelliDispatch - Unified Priority Notification Hub</title>
+    <meta name="description" content="IntelliDispatch: A priority-based notification management and dispatch monitoring interface for engineering and infrastructure operations." />
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script type="module" crossorigin src="/assets/index-BiPtmHlP.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-D8Obw00A.css">
+  </head>
+  <body class="bg-sand-bg text-sand-text antialiased selection:bg-sand-accent-soft selection:text-sand-text">
+    <div id="root"></div>
+  </body>
 </html>
