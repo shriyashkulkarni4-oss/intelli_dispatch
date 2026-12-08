@@ -1,142 +1,148 @@
-# IntelliDispatch — Phase 1: Priority-Based Notification Processing System
+# IntelliDispatch — Multi-Platform Priority Notification Dispatcher
 
-> **DAA Academic Coursework Project**  
-> **Status:** Phase 1 Complete (Professional Frontend & Basic Client Functionality)  
-> **Evaluation Mode:** Local Frontend Demo (Deterministic Simulated Mocks)
+> **Course:** Design and Analysis of Algorithms (CS3212) — Units I–V  
+> **Stack:** Java 17 + Spring Boot 3 (Maven, H2), Python ML Priority Service (`:5001`), React + TypeScript Frontend  
+> **Progress:** Phases A–G Complete (50/50 tests passing, 98-config benchmark CSV generated) — see [PHASES.md](PHASES.md)
 
 ---
 
 ## 1. Overview
 
-**IntelliDispatch** is an enterprise-grade operations platform designed for managing, prioritizing, and monitoring notification dispatch workflows. Developed as a Design and Analysis of Algorithms (DAA) project, it focuses on evaluating priority-driven scheduling algorithms (FIFO vs. Sorted List vs. Binary Heap Priority Queue) under high-throughput workloads.
+**IntelliDispatch** receives notifications from multiple platforms, scores them via a lightweight ML priority service (`:5001`, with a deterministic offline fallback), and schedules, optimizes, delivers, and logs them across a **13-stage pipeline** backed by pure-Java **DAA Units I–V** modules:
 
-**Phase 1 Scope:** A complete, responsive, interactive client-side application built with strict adherence to the **Sand & Espresso** design system, shared dataset state management, deterministic simulated priority scoring, and transparent placeholders for future backend/benchmark engines.
-
----
-
-## 2. Design System: Sand & Espresso
-
-The interface uses a calibrated, technical palette avoiding saturated neons, arbitrary gradients, and visual clutter.
-
-### Core Tokens (Light Theme)
-- **Page Background:** `#F4EFE7`
-- **Primary Surface:** `#FFFCF7`
-- **Secondary Surface:** `#EEE6DB`
-- **Sidebar:** `#352E29`
-- **Primary Text:** `#352E29`
-- **Secondary Text:** `#74695E`
-- **Primary Accent:** `#98724F`
-- **Accent Hover:** `#805D3E`
-- **Soft Accent:** `#E9DDCD`
-- **Borders:** `#E5DCD0`
-- **Strong Border:** `#C7B59D`
-- **Muted Neutral:** `#D8CEC1`
-
-### Semantic Status Colors
-- **Success / Processed:** Text `#47775C` | Background `#E7F0E8`
-- **Pending / Queued:** Text `#946A2D` | Background `#F5EBDD`
-- **Processing:** Text `#526C83` | Background `#E8EEF3`
-- **Failed / Error:** Text `#A84D46` | Background `#F5E7E4`
-- **Neutral / Inactive:** Text `#74695E` | Background `#EEE6DB`
-
-### Dark Theme Extension
-- **Main Background:** `#211D1A`
-- **Sidebar:** `#181512`
-- **Primary Surface:** `#2D2722`
-- **Secondary Surface:** `#393129`
-- **Primary Text:** `#F4EFE7`
-- **Secondary Text:** `#C1B4A5`
-- **Primary Accent:** `#C3A17D`
-- **Borders:** `#4A4037`
+- **Unit I (Data Structures & Asymptotics):** O(1) average `(platform, externalId)` hash-set deduplication, `FIFO` (`ArrayDeque`), `SortedList` (`ArrayList` binary-search + shift), `HeapPriorityQueue` (`java.util.PriorityQueue`), and `CustomBinaryHeap` (`siftUp` / `siftDown` + $O(N)$ Floyd `buildHeap`).
+- **Unit II (Divide & Conquer):** `MergeSortBulk` ($O(n \log n)$), `MergeSortInversionCounter` ($O(n \log n)$ FIFO reordering metric), and `QuickselectTopK` (3-way randomized Quickselect, expected $O(n)$).
+- **Unit III (Dynamic Programming):** `KnapsackDpBatchSelector` (0/1 Knapsack $O(n \cdot T)$ vs greedy ratio baseline).
+- **Unit IV (Greedy & Backtracking):** `EarliestDeadlineFirst` (with exchange-argument proof in [docs/EDF_PROOF.md](docs/EDF_PROOF.md)), `BacktrackingSlotAssigner` (conflict graph + channel rate limits + pruning + timeout vs greedy coloring), and `HuffmanLogCompressor` (greedy prefix-free log compression).
+- **Unit V (Network Flow):** `FordFulkersonAssigner` (Edmonds-Karp BFS augmenting paths + min-cut/bottleneck identification).
 
 ---
 
-## 3. Application Routes & Pages
+## 2. Project Structure
 
-| Route | Page | Description |
-|---|---|---|
-| `/` | **Overview** | KPI cards (Total, Pending, Processing, Processed, Failed, Avg Priority), volume over time chart, status donut, priority tier distribution, recent notifications table with detail modal, and queue health summary. |
-| `/notifications` | **Notifications** | Full notification record manager with search (by ID, sender, message), multi-dimensional filtering (source, category, status, priority tier), sorting (date, score), pagination, and detail inspection. |
-| `/submit` | **Submit Notification** | Ingestion form with validation, source/category selectors, urgency/importance sliders, deadline countdown, live deterministic score preview, and client state updates. |
-| `/queue` | **Queue Monitor** | Dispatch buffer inspection, illustrative queue positioning, strategy selector (FIFO, Sorted List, Binary Heap) with theoretical complexity analyses and synthetic event feed. |
-| `/analytics` | **Analytics** | Deep analytical breakdown (source-wise, category-wise, status, priority tiers, hourly curve), plus an honest Phase 2 roadmap section for engine metrics. |
-| `/benchmark` | **Benchmark Lab** | Experimental testbed configuration (10k to 1M items, worker count, batch size) with honest empty states that explicitly avoid fabricating fake test numbers. |
-| `/settings` | **Settings** | Light/dark theme toggle, table page size preference (5, 10, 20, 50), demo dataset reset dialog (restoring 25 baseline items), and architectural project information. |
+```text
+DAA_CP/
+├── springboot-dispatcher/          # Java 17 + Spring Boot 3 backend (Maven Wrapper)
+│   └── src/main/java/com/intellidispatch/
+│       ├── queue/                  # Pure-Java Unit I queues & workload generator
+│       ├── analysis/               # Pure-Java Units II-V algorithms (Stages 6-10)
+│       ├── compression/            # Pure-Java Unit IV Huffman log compressor (Stage 13)
+│       ├── connector/              # Official API adapters (Telegram, GitHub, Gmail, WhatsApp, Instagram, X)
+│       ├── controller/             # REST, SSE (/api/stream), and /webhooks/{platform} endpoints
+│       ├── delivery/               # Fixed worker pool, retries, SSE & Telegram outbound (Stages 11-12)
+│       ├── metrics/                # Throughput, wait/processing times, log compression service
+│       ├── model/ & repository/    # H2 JPA Notification & ProcessingLogEntry entities
+│       ├── scheduler/              # QueueService wrapping pure-Java queues
+│       └── service/                # Ingestion, dedup, normalizer, PriorityClient, BenchmarkService
+├── benchmark/
+│   ├── scripts/run_all.py          # Automated N=10k..1M benchmark runner
+│   └── results/results.csv         # Measured benchmark results (98 configurations)
+├── docs/
+│   └── EDF_PROOF.md                # Exchange-argument correctness proof for EDF
+├── reports/                        # Standalone phase reports (PHASE_A..G) + INDEX.md
+├── src/                            # Phase 1 React 19 + TypeScript + Vite demo UI (Sand & Espresso)
+├── PHASES.md                       # Phase tracking table
+└── PROPOSAL.md                     # Approved v2 project proposal
+```
 
----
-
-## 4. Deterministic Simulated Priority Scoring
-
-IntelliDispatch calculates a deterministic demo score clamped to the `[0, 100]` range:
-
-$$\text{Score} = \text{Urgency Contribution (35%)} + \text{Base Importance Contribution (35%)} + \text{Deadline Proximity Contribution (30%)}$$
-
-- **Urgency (1–5):** $\frac{\text{urgency}}{5} \times 35$ (up to 35 pts)
-- **Base Importance (1–5):** $\frac{\text{baseImportance}}{5} \times 35$ (up to 35 pts)
-- **Deadline Proximity:**
-  - $\le 1\text{ hr}$: 30 pts
-  - $\le 4\text{ hrs}$: 26 pts
-  - $\le 12\text{ hrs}$: 20 pts
-  - $\le 24\text{ hrs}$: 14 pts
-  - $\le 48\text{ hrs}$: 8 pts
-  - $> 48\text{ hrs}$: 4 pts
-
-*Note: Clearly labelled as a demonstration formula, not an ML prediction or server inference.*
+> **Architecture rule:** `queue`, `analysis`, and `compression` are **pure Java** (zero Spring, DB, or HTTP dependencies) so benchmarks isolate algorithmic cost from I/O.
 
 ---
 
-## 5. Technology Stack
-
-- **Framework:** React 19 + TypeScript
-- **Bundler / Tooling:** Vite 8
-- **Routing:** React Router v7
-- **Styling:** Tailwind CSS v3 with centralized CSS design tokens (`tokens.css`, `global.css`)
-- **Icons:** Lucide React
-- **Charts:** Recharts
-- **Typography:** Inter with sans-serif fallbacks and tabular figures (`tabular-nums`)
-
----
-
-## 6. Installation & Local Execution
+## 3. Running the Spring Boot Dispatcher
 
 ### Prerequisites
-- Node.js (v18+ recommended, tested with v22.15.1)
-- npm (v9+)
+- Java 17+ (tested on JDK 25 compiling with `--release 17`)
+- Maven Wrapper included (`springboot-dispatcher/mvnw` / `mvnw.cmd`)
+- Python 3.10+ (for `benchmark/scripts/run_all.py` and optional ML service on `:5001`)
 
-### Steps
+### Run Tests (50 Unit & Integration Tests)
 
 ```bash
-# 1. Install dependencies
+cd springboot-dispatcher
+./mvnw -o test      # Windows: .\mvnw.cmd -o test
+```
+
+*(Omit `-o` on the very first run to download Maven dependencies.)*
+
+### Running in Simulator Mode (Default — No Credentials Required)
+
+All connectors default to `connector.<platform>.mode=simulator`. Start the dispatcher and open the live SSE receiver dashboard at **`http://localhost:8080/`**:
+
+```bash
+cd springboot-dispatcher
+./mvnw spring-boot:run   # Windows: .\mvnw.cmd spring-boot:run
+```
+
+Exercise the full pipeline via REST:
+
+```bash
+# 1. Generate realistic simulated events across all 6 platforms (Stages 1-4)
+curl -X POST "http://localhost:8080/api/simulate/all?count=2"
+
+# 2. Enqueue prioritized items & dispatch through the worker pool (Stages 5, 11, 12)
+curl -X POST "http://localhost:8080/api/delivery/dispatch?autoEnqueue=true&all=true"
+
+# 3. Inspect queue status, metrics, and Huffman log compression (Stage 13)
+curl http://localhost:8080/api/queue/status
+curl http://localhost:8080/api/metrics
+curl -X POST http://localhost:8080/api/logs/compress
+```
+
+### Running in Live Mode (Official APIs Only)
+
+Supply credentials **only** via environment variables or a gitignored `springboot-dispatcher/src/main/resources/application-local.yml` (copied from [application-local.example.yml](springboot-dispatcher/src/main/resources/application-local.example.yml)). Never commit secrets or log tokens/message bodies.
+
+| Platform | Config Mode Env Var | Required Credentials | Notes & Limitations |
+|---|---|---|---|
+| **Telegram** | `CONNECTOR_TELEGRAM_MODE=live` | `TELEGRAM_BOT_TOKEN` (optional `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_CHAT_ID`) | Defaults to Bot API `getUpdates` long polling; also accepts `POST /webhooks/telegram` and supports outbound `sendMessage` when `TELEGRAM_OUTBOUND_ENABLED=true`. |
+| **GitHub** | `CONNECTOR_GITHUB_MODE=live` | `GITHUB_WEBHOOK_SECRET` | `POST /webhooks/github` verifies `X-Hub-Signature-256` for issues, PRs, and comments. |
+| **Gmail** | `CONNECTOR_GMAIL_MODE=live` | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | OAuth 2.0 installed-app flow in **test-user mode**, read-only scope (`gmail.readonly`), polls by `historyId`. |
+| **WhatsApp** | `CONNECTOR_WHATSAPP_MODE=live` | `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET` | **Business Cloud API webhook only** (`GET`/`POST /webhooks/whatsapp` with `X-Hub-Signature-256`). **Note:** This only receives messages sent to a registered WhatsApp Business number, **not personal chats**. |
+| **Instagram** | `CONNECTOR_INSTAGRAM_MODE=live` | `IG_VERIFY_TOKEN`, `IG_APP_SECRET` | **Graph API / Messenger Platform webhook** (`GET`/`POST /webhooks/instagram` with `X-Hub-Signature-256`) for **Business/Creator accounts** (messages, comments, mentions). **Note:** Does **not** support personal DMs. |
+| **X (Twitter)** | `CONNECTOR_X_MODE=live` (`connector.x.enabled=true`) | `X_BEARER_TOKEN`, `X_USER_ID` | Optional API v2 mentions polling with automatic `429` rate-limit backoff (API access may be paid/limited). |
+
+---
+
+## 4. REST & SSE Endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/notifications`, `/api/notifications/external` | Ingest, deduplicate, normalize, and prioritize one notification |
+| `POST` | `/api/notifications/bulk` | Bulk ingestion with O(1) dedup and batch prioritization |
+| `GET` | `/api/notifications/{id}`, `/api/notifications` | Inspect single or recent notifications |
+| `POST` | `/api/simulate/{platform}` | Generate simulated events (`telegram`, `github`, `gmail`, `whatsapp`, `instagram`, `x`, `all`) |
+| `GET` | `/api/connectors/status` | Safe connector mode/running status (no secrets) |
+| `GET` | `/api/queue/status` | Active queue strategy, depth, peak size, status counts |
+| `POST` | `/api/queue/enqueue`, `/api/queue/strategy/{strategy}` | Enqueue prioritized items or switch strategy (`FIFO`, `SORTED_LIST`, `HEAP_PRIORITY_QUEUE`, `CUSTOM_BINARY_HEAP`) |
+| `POST` | `/api/delivery/dispatch`, `GET`/`POST` `/api/delivery/config` | Dispatch batches and configure workers/batchSize/retries/failureRate |
+| `GET` | `/api/stream` | Server-Sent Events (SSE) stream of processed notifications (consumed by `/` dashboard) |
+| `GET` | `/api/metrics`, `/api/logs`, `POST /api/logs/compress` | Performance metrics, delivery logs, and Huffman compression report |
+| `POST` | `/api/benchmark` | Run pure-algorithm synthetic benchmarks (warm-up + 3 runs, mean/stdev, timeouts) |
+| `GET`/`POST` | `/webhooks/{platform}` | Official webhook challenge verification and HMAC-SHA256 ingestion |
+
+---
+
+## 5. Benchmarks (Phase G)
+
+Run the automated experimental suite across $N \in \{10\text{k}, 50\text{k}, 100\text{k}, 500\text{k}, 1\text{M}\}$:
+
+```bash
+python benchmark/scripts/run_all.py
+```
+
+Results are saved to [benchmark/results/results.csv](benchmark/results/results.csv) (98 configurations, 1 warm-up + 3 measured runs each, recording `"timeout"` cleanly when slow algorithms such as `SORTED_LIST` or `BACKTRACKING` exceed budget).
+
+---
+
+## 6. Phase 1 React Frontend (`src/`)
+
+The React 19 + TypeScript + Vite UI (Sand & Espresso design system) lives in `src/` and runs independently via:
+
+```bash
 npm install
-
-# 2. Start local development server
 npm run dev
-
-# The application will be accessible at:
-# http://127.0.0.1:3000/ or http://localhost:5173/
-
-# 3. Build production bundle and run TypeScript type checks
 npm run build
 ```
 
----
-
-## 7. Phase 1 Explicit Scope Restrictions
-
-In strict adherence to Phase 1 boundaries, the following components are **intentionally omitted**:
-- No Java Spring Boot backend or REST API server.
-- No database connection (PostgreSQL / MySQL / H2).
-- No machine learning model training or inference service.
-- No native binary heap or C++ priority dispatch threads.
-- No real Kafka / RabbitMQ broker connections.
-- No fake benchmark executions (Benchmark Lab controls are interactive for planning, with honest informational banners).
-- No production auth or git repository commits/pushes.
-
----
-
-## 8. Proposed Phase 2 Integration Boundary
-
-When Phase 2 commences, the frontend connects seamlessly via:
-1. Replacing `src/services/mockNotificationService.ts` with an HTTP/REST Axios or Fetch client.
-2. Connecting `QueueMonitorPage` and activity feeds to WebSocket / SSE streams emitted by the Spring Boot dispatch daemon.
-3. Hooking the `BenchmarkLabPage` configuration controls to a native benchmark test runner endpoint (`POST /api/v1/benchmarks/run`).
+Routes: `/` (Overview), `/notifications`, `/submit`, `/queue`, `/analytics`, `/benchmark`, `/settings`.

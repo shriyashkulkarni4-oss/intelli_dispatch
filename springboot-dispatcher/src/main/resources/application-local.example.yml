@@ -1,0 +1,30 @@
+# Copy this file to application-local.yml (gitignored) for local live testing.
+# Never commit real tokens or secrets.
+
+connector:
+  telegram:
+    mode: simulator # set to 'live' to enable Bot API polling/outbound
+    bot-token: ""
+    webhook-secret: ""
+    default-chat-id: ""
+  github:
+    mode: simulator
+    webhook-secret: ""
+  gmail:
+    mode: simulator
+    client-id: ""
+    client-secret: ""
+    refresh-token: ""
+  whatsapp:
+    mode: simulator
+    verify-token: ""
+    app-secret: ""
+  instagram:
+    mode: simulator
+    verify-token: ""
+    app-secret: ""
+  x:
+    enabled: false
+    mode: simulator
+    bearer-token: ""
+    user-id: ""

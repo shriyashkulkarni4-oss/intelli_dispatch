@@ -40,7 +40,7 @@ public class NotificationController {
         this.priorityClient = priorityClient;
     }
 
-    @PostMapping("/notifications")
+    @PostMapping({"/notifications", "/notifications/external"})
     public ResponseEntity<NotificationResponse> submitNotification(
             @Valid @RequestBody NotificationRequest request) {
         NotificationResponse response = ingestionService.ingestSingle(request);

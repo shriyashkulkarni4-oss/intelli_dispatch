@@ -30,6 +30,55 @@ intellidispatch:
     url: ${PRIORITY_SERVICE_URL:http://localhost:5001}
     timeout-ms: 2000
     fallback-enabled: true
+  queue:
+    strategy: ${QUEUE_STRATEGY:CUSTOM_BINARY_HEAP}
+  delivery:
+    worker-count: ${DELIVERY_WORKERS:4}
+    batch-size: ${DELIVERY_BATCH_SIZE:100}
+    max-retries: ${DELIVERY_MAX_RETRIES:3}
+    simulated-latency-ms: ${DELIVERY_LATENCY_MS:5}
+    failure-rate: ${DELIVERY_FAILURE_RATE:0.0}
+    auto-dispatch-enabled: false
+    telegram-outbound-enabled: ${TELEGRAM_OUTBOUND_ENABLED:false}
+
+connector:
+  auto-start: true
+  telegram:
+    enabled: true
+    mode: ${CONNECTOR_TELEGRAM_MODE:simulator}
+    bot-token: ${TELEGRAM_BOT_TOKEN:}
+    webhook-secret: ${TELEGRAM_WEBHOOK_SECRET:}
+    default-chat-id: ${TELEGRAM_CHAT_ID:}
+    poll-interval-ms: 3000
+    webhook-enabled: false
+  github:
+    enabled: true
+    mode: ${CONNECTOR_GITHUB_MODE:simulator}
+    webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
+  gmail:
+    enabled: true
+    mode: ${CONNECTOR_GMAIL_MODE:simulator}
+    client-id: ${GMAIL_CLIENT_ID:}
+    client-secret: ${GMAIL_CLIENT_SECRET:}
+    refresh-token: ${GMAIL_REFRESH_TOKEN:}
+    user-id: me
+    poll-interval-ms: 30000
+  whatsapp:
+    enabled: true
+    mode: ${CONNECTOR_WHATSAPP_MODE:simulator}
+    verify-token: ${WHATSAPP_VERIFY_TOKEN:}
+    app-secret: ${WHATSAPP_APP_SECRET:}
+  instagram:
+    enabled: true
+    mode: ${CONNECTOR_INSTAGRAM_MODE:simulator}
+    verify-token: ${IG_VERIFY_TOKEN:}
+    app-secret: ${IG_APP_SECRET:}
+  x:
+    enabled: false
+    mode: ${CONNECTOR_X_MODE:simulator}
+    bearer-token: ${X_BEARER_TOKEN:}
+    user-id: ${X_USER_ID:}
+    poll-interval-ms: 60000
 
 logging:
   level:
