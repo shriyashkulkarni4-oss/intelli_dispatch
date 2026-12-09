@@ -126,7 +126,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       ] = await Promise.all([
         api.getRankedNotifications(lens, platformFilter, recipient, owner),
         api.getDaaInsights(platformFilter, 150, 3, recipient, owner),
-        api.getAvailability(),
+        api.getAvailability(owner),
         api.getQueueStatus(),
         api.getMetrics(),
         api.getDeliveryConfig(),
@@ -211,7 +211,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       vipSenders?: string[];
       platformWeights?: Record<string, number>;
     }) => {
-      const updated = await api.updateAvailability(payload);
+      const updated = await api.updateAvailability(payload, owner);
       setAvailability(updated);
       addLog({
         kind: 'availability',
@@ -219,7 +219,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       });
       await fetchRankedOnly(lens, platformFilter);
     },
-    [addLog, fetchRankedOnly, lens, platformFilter]
+    [addLog, fetchRankedOnly, lens, owner, platformFilter]
   );
 
   const dispatchAll = useCallback(async () => {
@@ -245,13 +245,13 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
   );
 
   const clearAllNotifications = useCallback(async () => {
-    await api.clearNotifications();
+    await api.clearNotifications(recipient);
     addLog({
       kind: 'system',
-      message: 'Cleared notifications, logs, and metrics',
+      message: 'Cleared your inbox notifications',
     });
     await refreshAll();
-  }, [addLog, refreshAll]);
+  }, [addLog, recipient, refreshAll]);
 
   const stats: InboxStats = useMemo(() => {
     const total = notifications.length;

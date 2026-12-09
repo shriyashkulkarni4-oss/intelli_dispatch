@@ -155,6 +155,22 @@ class _QueueMonitorPageState extends State<QueueMonitorPage> {
                       ),
                       OutlinedButton(
                         onPressed: () async {
+                          await state.api.simulateAll(count: 3);
+                          state.addLog('Simulated 18 events across 6 platforms');
+                          await state.refreshAll();
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: sand.textPrimary,
+                          side: BorderSide(color: sand.border),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 6),
+                        ),
+                        child: const Text('Simulate',
+                            style: TextStyle(fontSize: 12)),
+                      ),
+                      const SizedBox(width: 6),
+                      OutlinedButton(
+                        onPressed: () async {
                           await state.api.enqueuePrioritized();
                           await state.refreshAll();
                         },

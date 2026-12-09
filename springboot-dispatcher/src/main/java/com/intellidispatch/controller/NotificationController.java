@@ -117,7 +117,12 @@ public class NotificationController {
     }
 
     @DeleteMapping("/notifications")
-    public ResponseEntity<Map<String, String>> clearNotifications() {
+    public ResponseEntity<Map<String, Object>> clearNotifications(
+            @RequestParam(name = "recipient", required = false) String recipient) {
+        if (recipient != null && !recipient.isBlank()) {
+            int deleted = ingestionService.clearForRecipient(recipient);
+            return ResponseEntity.ok(Map.of("status", "cleared", "deleted", deleted, "recipient", recipient));
+        }
         ingestionService.clearAll();
         logRepository.deleteAll();
         metricsService.resetMetrics();

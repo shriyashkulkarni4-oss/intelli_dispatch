@@ -153,6 +153,17 @@ public class FirebaseSyncService {
         }
     }
 
+    public void deleteNotificationById(Long id) {
+        if (!isConfigured() || id == null) {
+            return;
+        }
+        try {
+            deletePath("/intellidispatch/notifications/" + id + ".json");
+        } catch (Exception ex) {
+            log.warn("Firebase delete notification id={} failed: {}", id, ex.getMessage());
+        }
+    }
+
     public void saveContact(String email, String name, Instant lastSeenAt) {
         if (!isConfigured() || email == null || email.isBlank()) {
             return;
@@ -205,22 +216,39 @@ public class FirebaseSyncService {
     }
 
     public void saveAvailabilityState(Object statePayload) {
+        saveAvailabilityState("default", statePayload);
+    }
+
+    public void saveAvailabilityState(String ownerEmail, Object statePayload) {
         if (!isConfigured()) {
             return;
         }
+        String key = (ownerEmail == null || ownerEmail.isBlank()) ? "default" : safeKey(ownerEmail);
         try {
-            putJson("/intellidispatch/settings/availability.json", statePayload);
+            putJson("/intellidispatch/settings/availabilityByUser/" + key + ".json", statePayload);
         } catch (Exception ex) {
             log.warn("Firebase save availability failed: {}", ex.getMessage());
         }
     }
 
     public JsonNode fetchAvailabilityState() {
+        return fetchAvailabilityState("default");
+    }
+
+    public JsonNode fetchAvailabilityState(String ownerEmail) {
         if (!isConfigured()) {
             return null;
         }
+        String key = (ownerEmail == null || ownerEmail.isBlank()) ? "default" : safeKey(ownerEmail);
         try {
-            return getJson("/intellidispatch/settings/availability.json");
+            JsonNode perUser = getJson("/intellidispatch/settings/availabilityByUser/" + key + ".json");
+            if (perUser != null && perUser.isObject()) {
+                return perUser;
+            }
+            if ("default".equals(key)) {
+                return getJson("/intellidispatch/settings/availability.json");
+            }
+            return null;
         } catch (Exception ex) {
             log.warn("Firebase fetch availability failed: {}", ex.getMessage());
             return null;

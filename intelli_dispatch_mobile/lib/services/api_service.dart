@@ -57,13 +57,17 @@ class ApiService {
     return jsonDecode(res.body);
   }
 
-  Future<AvailabilityState> getAvailability() async {
-    final data = await _request('GET', '/api/availability');
+  Future<AvailabilityState> getAvailability({String? owner}) async {
+    final query = (owner != null && owner.isNotEmpty) ? {'owner': owner} : null;
+    final data = await _request('GET', '/api/availability', query: query);
     return AvailabilityState.fromJson(data as Map<String, dynamic>);
   }
 
-  Future<AvailabilityState> updateAvailability(Map<String, dynamic> payload) async {
-    final data = await _request('POST', '/api/availability', body: payload);
+  Future<AvailabilityState> updateAvailability(
+      Map<String, dynamic> payload, {String? owner}) async {
+    final query = (owner != null && owner.isNotEmpty) ? {'owner': owner} : null;
+    final data =
+        await _request('POST', '/api/availability', query: query, body: payload);
     return AvailabilityState.fromJson(data as Map<String, dynamic>);
   }
 
@@ -109,8 +113,11 @@ class ApiService {
     );
   }
 
-  Future<void> clearNotifications() async {
-    await _request('DELETE', '/api/notifications');
+  Future<void> clearNotifications({String? recipient}) async {
+    final query = (recipient != null && recipient.isNotEmpty)
+        ? {'recipient': recipient}
+        : null;
+    await _request('DELETE', '/api/notifications', query: query);
   }
 
   Future<void> registerWorkspaceUser(String name, String email) async {
@@ -163,6 +170,10 @@ class ApiService {
 
   Future<void> enqueuePrioritized() async {
     await _request('POST', '/api/queue/enqueue');
+  }
+
+  Future<void> simulateAll({int count = 3}) async {
+    await _request('POST', '/api/simulate/all', query: {'count': '$count'});
   }
 
   Future<QueueStatusResponse> switchQueueStrategy(String strategy) async {

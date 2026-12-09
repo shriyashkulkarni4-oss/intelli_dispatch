@@ -45,21 +45,29 @@ export const api = {
   getHealth: () =>
     requestJson<{ status: string; priorityServiceHealthy: boolean }>('/api/health'),
 
-  getAvailability: () => requestJson<AvailabilityState>('/api/availability'),
+  getAvailability: (owner?: string) => {
+    const query = owner ? `?owner=${encodeURIComponent(owner)}` : '';
+    return requestJson<AvailabilityState>(`/api/availability${query}`);
+  },
 
-  updateAvailability: (payload: {
-    mode?: AvailabilityMode;
-    statusNote?: string;
-    busyThreshold?: number;
-    focusThreshold?: number;
-    dndThreshold?: number;
-    vipSenders?: string[];
-    platformWeights?: Record<string, number>;
-  }) =>
-    requestJson<AvailabilityState>('/api/availability', {
+  updateAvailability: (
+    payload: {
+      mode?: AvailabilityMode;
+      statusNote?: string;
+      busyThreshold?: number;
+      focusThreshold?: number;
+      dndThreshold?: number;
+      vipSenders?: string[];
+      platformWeights?: Record<string, number>;
+    },
+    owner?: string
+  ) => {
+    const query = owner ? `?owner=${encodeURIComponent(owner)}` : '';
+    return requestJson<AvailabilityState>(`/api/availability${query}`, {
       method: 'POST',
       body: JSON.stringify(payload),
-    }),
+    });
+  },
 
   getRankedNotifications: (
     lens: RankingLens = 'smart',
@@ -149,10 +157,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  clearNotifications: () =>
-    requestJson<{ status: string }>('/api/notifications', {
+  clearNotifications: (recipient?: string) => {
+    const query = recipient ? `?recipient=${encodeURIComponent(recipient)}` : '';
+    return requestJson<{ status: string }>(`/api/notifications${query}`, {
       method: 'DELETE',
-    }),
+    });
+  },
 
   getQueueStatus: () => requestJson<QueueStatusResponse>('/api/queue/status'),
 
@@ -161,6 +171,11 @@ export const api = {
       '/api/queue/enqueue',
       { method: 'POST' }
     ),
+
+  simulateAll: (count = 3) =>
+    requestJson<unknown>(`/api/simulate/all?count=${count}`, {
+      method: 'POST',
+    }),
 
   switchQueueStrategy: (strategy: string) =>
     requestJson<QueueStatusResponse>(

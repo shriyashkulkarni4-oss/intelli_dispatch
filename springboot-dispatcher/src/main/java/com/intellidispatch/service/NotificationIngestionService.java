@@ -238,6 +238,25 @@ public class NotificationIngestionService {
         firebaseSyncService.deleteAllNotifications();
     }
 
+    @Transactional
+    public int clearForRecipient(String recipient) {
+        if (recipient == null || recipient.isBlank()) {
+            clearAll();
+            return 0;
+        }
+        String target = recipient.trim();
+        List<Notification> matching = notificationRepository.findByRecipientUserIgnoreCase(target);
+        if (matching.isEmpty()) {
+            return 0;
+        }
+        notificationRepository.deleteAll(matching);
+        for (Notification n : matching) {
+            firebaseSyncService.deleteNotificationById(n.getId());
+        }
+        log.info("Cleared {} notifications for recipient={}", matching.size(), target);
+        return matching.size();
+    }
+
     private static List<Notification> filterItems(
             List<Notification> list, String platform, String recipient) {
         return list.stream()

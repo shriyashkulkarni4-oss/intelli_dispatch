@@ -170,7 +170,7 @@ class AppState extends ChangeNotifier {
     }
     try {
       final results = await Future.wait([
-        api.getAvailability(),
+        api.getAvailability(owner: user?.email),
         api.getRankedNotifications(
           lens: lens,
           platform: platformFilter,
@@ -221,15 +221,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> updateAvailability(Map<String, dynamic> payload) async {
-    availability = await api.updateAvailability(payload);
+    availability = await api.updateAvailability(payload, owner: user?.email);
     addLog('Availability updated: ${availability?.mode}');
     notifyListeners();
     await refreshAll(silent: true);
   }
 
   Future<void> clearAllNotifications() async {
-    await api.clearNotifications();
-    addLog('Cleared all notifications');
+    await api.clearNotifications(recipient: user?.name);
+    addLog('Cleared your inbox notifications');
     await refreshAll();
   }
 

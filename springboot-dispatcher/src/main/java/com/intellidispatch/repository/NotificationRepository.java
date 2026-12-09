@@ -16,5 +16,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 
     List<Notification> findByStatusOrderByCreatedAtAsc(NotificationStatus status);
 
+    List<Notification> findByRecipientUserIgnoreCase(String recipientUser);
+
     long countByStatus(NotificationStatus status);
 }

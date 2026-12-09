@@ -117,17 +117,21 @@ public class UserAvailabilityService {
     }
 
     private final ContactRoleService contactRoleService;
-    private final FirebaseSyncService firebaseSyncService;
+    private static final class UserProfile {
+        volatile AvailabilityMode mode = AvailabilityMode.AVAILABLE;
+        volatile String statusNote = "Ready for incoming messages";
+        volatile int busyThreshold = 58;
+        volatile int focusThreshold = 70;
+        volatile int dndThreshold = 88;
+        volatile Instant updatedAt = Instant.now();
+        final Set<String> vipSenders = new CopyOnWriteArraySet<>(
+                List.of("Prof.", "Dr.", "Dean", "Placement", "Security", "Manager", "Client"));
+        final Map<String, Double> platformWeights = new ConcurrentHashMap<>(defaultPlatformWeights());
+    }
 
-    private volatile AvailabilityMode mode = AvailabilityMode.AVAILABLE;
-    private volatile String statusNote = "Ready for incoming messages";
-    private volatile int busyThreshold = 58;
-    private volatile int focusThreshold = 70;
-    private volatile int dndThreshold = 88;
-    private volatile Instant updatedAt = Instant.now();
-    private final Set<String> vipSenders = new CopyOnWriteArraySet<>(
-            List.of("Prof.", "Dr.", "Dean", "Placement", "Security", "Manager", "Client"));
-    private final Map<String, Double> platformWeights = new ConcurrentHashMap<>(defaultPlatformWeights());
+    private final ContactRoleService contactRoleService;
+    private final FirebaseSyncService firebaseSyncService;
+    private final Map<String, UserProfile> profilesByOwner = new ConcurrentHashMap<>();
 
     @Autowired
     public UserAvailabilityService(
@@ -139,40 +143,60 @@ public class UserAvailabilityService {
 
     @PostConstruct
     public void restoreFromFirebase() {
+        getProfile("default");
+    }
+
+    private static String normalizeOwner(String ownerEmail) {
+        if (ownerEmail == null || ownerEmail.isBlank()) {
+            return "default";
+        }
+        return ownerEmail.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private UserProfile getProfile(String ownerEmail) {
+        String key = normalizeOwner(ownerEmail);
+        return profilesByOwner.computeIfAbsent(key, k -> {
+            UserProfile profile = new UserProfile();
+            loadProfileFromFirebase(k, profile);
+            return profile;
+        });
+    }
+
+    private void loadProfileFromFirebase(String ownerKey, UserProfile profile) {
         if (!firebaseSyncService.isConfigured()) {
             return;
         }
-        JsonNode node = firebaseSyncService.fetchAvailabilityState();
+        JsonNode node = firebaseSyncService.fetchAvailabilityState(ownerKey);
         if (node == null || !node.isObject()) {
             return;
         }
         try {
             if (node.hasNonNull("mode")) {
-                this.mode = AvailabilityMode.valueOf(node.get("mode").asText());
+                profile.mode = AvailabilityMode.valueOf(node.get("mode").asText());
             }
             if (node.hasNonNull("statusNote")) {
-                this.statusNote = node.get("statusNote").asText();
+                profile.statusNote = node.get("statusNote").asText();
             }
             if (node.has("busyThreshold")) {
-                this.busyThreshold = node.get("busyThreshold").asInt(58);
+                profile.busyThreshold = node.get("busyThreshold").asInt(58);
             }
             if (node.has("focusThreshold")) {
-                this.focusThreshold = node.get("focusThreshold").asInt(70);
+                profile.focusThreshold = node.get("focusThreshold").asInt(70);
             }
             if (node.has("dndThreshold")) {
-                this.dndThreshold = node.get("dndThreshold").asInt(88);
+                profile.dndThreshold = node.get("dndThreshold").asInt(88);
             }
             if (node.has("vipSenders") && node.get("vipSenders").isArray()) {
                 List<String> restoredVips = new ArrayList<>();
                 for (JsonNode v : node.get("vipSenders")) {
                     if (!v.asText("").isBlank()) restoredVips.add(v.asText().trim());
                 }
-                this.vipSenders.clear();
-                this.vipSenders.addAll(restoredVips);
+                profile.vipSenders.clear();
+                profile.vipSenders.addAll(restoredVips);
             }
             if (node.has("platformWeights") && node.get("platformWeights").isObject()) {
                 node.get("platformWeights").fields().forEachRemaining(e ->
-                        this.platformWeights.put(e.getKey().toLowerCase(Locale.ROOT), e.getValue().asDouble()));
+                        profile.platformWeights.put(e.getKey().toLowerCase(Locale.ROOT), e.getValue().asDouble()));
             }
         } catch (Exception ignored) {
             // keep defaults if Firebase state is partial
@@ -192,19 +216,24 @@ public class UserAvailabilityService {
     }
 
     public AvailabilityState getState() {
+        return getState(null);
+    }
+
+    public AvailabilityState getState(String ownerEmail) {
+        UserProfile profile = getProfile(ownerEmail);
         Map<String, Double> orderedWeights = new LinkedHashMap<>();
         for (String key : List.of("gmail", "linkedin", "github", "whatsapp", "telegram", "x", "instagram")) {
-            orderedWeights.put(key, platformWeights.getOrDefault(key, 0.0));
+            orderedWeights.put(key, profile.platformWeights.getOrDefault(key, 0.0));
         }
         return new AvailabilityState(
-                mode,
-                statusNote,
-                busyThreshold,
-                focusThreshold,
-                dndThreshold,
-                new ArrayList<>(vipSenders),
+                profile.mode,
+                profile.statusNote,
+                profile.busyThreshold,
+                profile.focusThreshold,
+                profile.dndThreshold,
+                new ArrayList<>(profile.vipSenders),
                 orderedWeights,
-                updatedAt
+                profile.updatedAt
         );
     }
 
@@ -214,7 +243,7 @@ public class UserAvailabilityService {
             Integer newFocusThreshold,
             Integer newDndThreshold,
             List<String> newVipSenders) {
-        return updateState(newMode, newNote, null, newFocusThreshold, newDndThreshold, newVipSenders, null);
+        return updateState(null, newMode, newNote, null, newFocusThreshold, newDndThreshold, newVipSenders, null);
     }
 
     public synchronized AvailabilityState updateState(
@@ -225,22 +254,36 @@ public class UserAvailabilityService {
             Integer newDndThreshold,
             List<String> newVipSenders,
             Map<String, Double> newPlatformWeights) {
+        return updateState(null, newMode, newNote, newBusyThreshold, newFocusThreshold, newDndThreshold, newVipSenders, newPlatformWeights);
+    }
+
+    public synchronized AvailabilityState updateState(
+            String ownerEmail,
+            AvailabilityMode newMode,
+            String newNote,
+            Integer newBusyThreshold,
+            Integer newFocusThreshold,
+            Integer newDndThreshold,
+            List<String> newVipSenders,
+            Map<String, Double> newPlatformWeights) {
+        String key = normalizeOwner(ownerEmail);
+        UserProfile profile = getProfile(key);
         if (newMode != null) {
-            this.mode = newMode;
+            profile.mode = newMode;
         }
         if (newNote != null) {
-            this.statusNote = newNote.trim().isEmpty() ? defaultNoteFor(this.mode) : newNote.trim();
+            profile.statusNote = newNote.trim().isEmpty() ? defaultNoteFor(profile.mode) : newNote.trim();
         } else if (newMode != null) {
-            this.statusNote = defaultNoteFor(this.mode);
+            profile.statusNote = defaultNoteFor(profile.mode);
         }
         if (newBusyThreshold != null) {
-            this.busyThreshold = Math.max(0, Math.min(100, newBusyThreshold));
+            profile.busyThreshold = Math.max(0, Math.min(100, newBusyThreshold));
         }
         if (newFocusThreshold != null) {
-            this.focusThreshold = Math.max(0, Math.min(100, newFocusThreshold));
+            profile.focusThreshold = Math.max(0, Math.min(100, newFocusThreshold));
         }
         if (newDndThreshold != null) {
-            this.dndThreshold = Math.max(0, Math.min(100, newDndThreshold));
+            profile.dndThreshold = Math.max(0, Math.min(100, newDndThreshold));
         }
         if (newVipSenders != null) {
             Set<String> cleaned = new LinkedHashSet<>();
@@ -249,20 +292,20 @@ public class UserAvailabilityService {
                     cleaned.add(s.trim());
                 }
             }
-            this.vipSenders.clear();
-            this.vipSenders.addAll(cleaned);
+            profile.vipSenders.clear();
+            profile.vipSenders.addAll(cleaned);
         }
         if (newPlatformWeights != null) {
             for (Map.Entry<String, Double> entry : newPlatformWeights.entrySet()) {
                 if (entry.getKey() != null && entry.getValue() != null) {
                     double clamped = Math.max(-20.0, Math.min(25.0, entry.getValue()));
-                    this.platformWeights.put(entry.getKey().trim().toLowerCase(Locale.ROOT), round2(clamped));
+                    profile.platformWeights.put(entry.getKey().trim().toLowerCase(Locale.ROOT), round2(clamped));
                 }
             }
         }
-        this.updatedAt = Instant.now();
-        AvailabilityState state = getState();
-        firebaseSyncService.saveAvailabilityState(state);
+        profile.updatedAt = Instant.now();
+        AvailabilityState state = getState(key);
+        firebaseSyncService.saveAvailabilityState(key, state);
         return state;
     }
 
@@ -271,6 +314,7 @@ public class UserAvailabilityService {
     }
 
     public PriorityBreakdown evaluate(Notification n, String ownerEmail) {
+        UserProfile profile = getProfile(ownerEmail);
         String assignedRole = contactRoleService.resolveRoleForSender(ownerEmail, n.getSender());
         String effectiveSenderType = !assignedRole.isBlank() ? assignedRole : n.getSenderType();
         int effectiveImportance = !assignedRole.isBlank()
@@ -288,9 +332,9 @@ public class UserAvailabilityService {
         double storedSenderPts = round2((Math.max(1, Math.min(5, n.getBaseImportance())) / 5.0) * 35.0);
         double roleDelta = round2(senderPts - storedSenderPts);
 
-        boolean vip = isVipSender(n.getSender(), effectiveSenderType)
+        boolean vip = isVipSender(profile, n.getSender(), effectiveSenderType)
                 || "VIP".equalsIgnoreCase(effectiveSenderType);
-        double platformPts = round2(computePlatformPoints(n.getPlatform()));
+        double platformPts = round2(computePlatformPoints(profile, n.getPlatform()));
         double baseScore = round2(n.getPriorityScore() + roleDelta);
         double preModeScore = baseScore + platformPts + deadlineDecayBoost;
         double adjustment = deadlineDecayBoost;
@@ -331,7 +375,10 @@ public class UserAvailabilityService {
             preModeScore += 4.0;
         }
 
-        AvailabilityMode currentMode = this.mode;
+        AvailabilityMode currentMode = profile.mode;
+        int busyThreshold = profile.busyThreshold;
+        int focusThreshold = profile.focusThreshold;
+        int dndThreshold = profile.dndThreshold;
         boolean deferred = false;
         String decision = "Immediate";
 
@@ -588,10 +635,10 @@ public class UserAvailabilityService {
         return Math.max(0.05, n.getDeadlineHours() - elapsedHours);
     }
 
-    private boolean isVipSender(String sender, String senderType) {
+    private boolean isVipSender(UserProfile profile, String sender, String senderType) {
         String haystack = ((sender == null ? "" : sender) + " " + (senderType == null ? "" : senderType))
                 .toLowerCase(Locale.ROOT);
-        for (String vip : vipSenders) {
+        for (String vip : profile.vipSenders) {
             if (!vip.isBlank() && haystack.contains(vip.toLowerCase(Locale.ROOT))) {
                 return true;
             }
@@ -599,10 +646,10 @@ public class UserAvailabilityService {
         return false;
     }
 
-    private double computePlatformPoints(String platform) {
+    private double computePlatformPoints(UserProfile profile, String platform) {
         if (platform == null) return 0.0;
         String key = platform.trim().toLowerCase(Locale.ROOT);
-        return platformWeights.getOrDefault(key, 0.0);
+        return profile.platformWeights.getOrDefault(key, 0.0);
     }
 
     private static String platformReason(String platform, double pts) {

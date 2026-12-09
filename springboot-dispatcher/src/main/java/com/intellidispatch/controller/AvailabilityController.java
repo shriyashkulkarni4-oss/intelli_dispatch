@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AvailabilityController {
 
     public record AvailabilityUpdateRequest(
+            String owner,
             AvailabilityMode mode,
             String statusNote,
             Integer busyThreshold,
@@ -37,13 +39,18 @@ public class AvailabilityController {
     }
 
     @GetMapping
-    public ResponseEntity<AvailabilityState> getAvailability() {
-        return ResponseEntity.ok(availabilityService.getState());
+    public ResponseEntity<AvailabilityState> getAvailability(
+            @RequestParam(name = "owner", required = false) String owner) {
+        return ResponseEntity.ok(availabilityService.getState(owner));
     }
 
     @PostMapping
-    public ResponseEntity<AvailabilityState> updateAvailability(@RequestBody AvailabilityUpdateRequest request) {
+    public ResponseEntity<AvailabilityState> updateAvailability(
+            @RequestParam(name = "owner", required = false) String ownerParam,
+            @RequestBody AvailabilityUpdateRequest request) {
+        String effectiveOwner = (ownerParam != null && !ownerParam.isBlank()) ? ownerParam : request.owner();
         AvailabilityState updated = availabilityService.updateState(
+                effectiveOwner,
                 request.mode(),
                 request.statusNote(),
                 request.busyThreshold(),

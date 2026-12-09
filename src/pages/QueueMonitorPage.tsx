@@ -63,6 +63,11 @@ export const QueueMonitorPage: React.FC = () => {
     await refreshAll();
   };
 
+  const handleSimulate = async () => {
+    await api.simulateAll(3);
+    await refreshAll();
+  };
+
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
@@ -117,7 +122,14 @@ export const QueueMonitorPage: React.FC = () => {
             <h3 className="text-sm font-bold text-sand-text">
               Select DAA Queue Strategy
             </h3>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={handleSimulate}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sand-surface-secondary border border-sand-border hover:bg-sand-muted/50 text-sand-text"
+                title="Generate 18 simulated notifications (3 per platform) in PRIORITIZED state"
+              >
+                Simulate Batch (18)
+              </button>
               <button
                 onClick={handleEnqueue}
                 className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sand-surface-secondary border border-sand-border hover:bg-sand-muted/50 text-sand-text"
