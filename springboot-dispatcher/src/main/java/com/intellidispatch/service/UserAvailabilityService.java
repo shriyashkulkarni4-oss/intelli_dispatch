@@ -116,7 +116,6 @@ public class UserAvailabilityService {
     ) {
     }
 
-    private final ContactRoleService contactRoleService;
     private static final class UserProfile {
         volatile AvailabilityMode mode = AvailabilityMode.AVAILABLE;
         volatile String statusNote = "Ready for incoming messages";
