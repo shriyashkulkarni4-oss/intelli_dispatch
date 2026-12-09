@@ -27,10 +27,41 @@ token.json
 
 # Java / Maven / H2
 **/target/
-data/
+**/data/
 *.mv.db
 *.trace.db
 *.h2.db
+
+# Flutter / Dart / Mobile
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/.packages
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/build/
+**/coverage/
+**/doc/api/
+**/ephemeral/
+**/.symlinks/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
+**/Flutter/App.framework
+**/Flutter/Flutter.framework
+**/Flutter/Flutter.podspec
+**/ios/Flutter/.last_build_id
+**/ios/Pods/
+**/macos/Pods/
+**/.gradle/
+**/local.properties
+**/GeneratedPluginRegistrant.*
+app.*.symbols
+app.*.map.json
+*.apk
+*.aab
+*.ipa
+*.jks
+*.keystore
 
 # Python
 __pycache__/
