@@ -9,12 +9,14 @@ export default defineConfig({
     open: false,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true
+        target: 'https://intelli-dispatch.onrender.com',
+        changeOrigin: true,
+        secure: true
       },
       '/webhooks': {
-        target: 'http://localhost:8080',
-        changeOrigin: true
+        target: 'https://intelli-dispatch.onrender.com',
+        changeOrigin: true,
+        secure: true
       }
     }
   },

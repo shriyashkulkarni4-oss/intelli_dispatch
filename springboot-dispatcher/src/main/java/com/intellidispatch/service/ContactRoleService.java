@@ -26,6 +26,8 @@ public class ContactRoleService {
     private final Map<String, StoredContact> contactsByEmail = new ConcurrentHashMap<>();
     private final Map<String, Map<String, String>> rolesByOwner = new ConcurrentHashMap<>();
     private final FirebaseSyncService firebaseSyncService;
+    private volatile long lastFirebaseSyncMs = 0L;
+    private static final long SYNC_COOLDOWN_MS = 3000L;
 
     public ContactRoleService(FirebaseSyncService firebaseSyncService) {
         this.firebaseSyncService = firebaseSyncService;
@@ -33,9 +35,18 @@ public class ContactRoleService {
 
     @PostConstruct
     public void restoreFromFirebase() {
+        syncFromFirebase(true);
+    }
+
+    private synchronized void syncFromFirebase(boolean force) {
         if (!firebaseSyncService.isConfigured()) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (!force && (now - lastFirebaseSyncMs) < SYNC_COOLDOWN_MS) {
+            return;
+        }
+        lastFirebaseSyncMs = now;
         JsonNode contactsNode = firebaseSyncService.fetchContacts();
         if (contactsNode != null && contactsNode.isObject()) {
             for (JsonNode c : contactsNode) {
@@ -81,6 +92,7 @@ public class ContactRoleService {
     }
 
     public List<StoredContact> search(String query) {
+        syncFromFirebase(false);
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
             return List.of();
@@ -96,10 +108,12 @@ public class ContactRoleService {
     }
 
     public List<StoredContact> listAll() {
+        syncFromFirebase(false);
         return new ArrayList<>(contactsByEmail.values());
     }
 
     public String getAssignedRole(String ownerEmail, String contactEmail) {
+        syncFromFirebase(false);
         if (ownerEmail == null || ownerEmail.isBlank() || contactEmail == null || contactEmail.isBlank()) {
             return "";
         }

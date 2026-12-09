@@ -42,13 +42,7 @@ class AppState extends ChangeNotifier {
   }
 
   static String _defaultBaseUrl() {
-    if (kIsWeb) return 'http://localhost:8080';
-    switch (defaultTargetPlatform) {
-      case TargetPlatform.android:
-        return 'http://10.0.2.2:8080';
-      default:
-        return 'http://localhost:8080';
-    }
+    return 'https://intelli-dispatch.onrender.com';
   }
 
   String get baseUrl => api.baseUrl;

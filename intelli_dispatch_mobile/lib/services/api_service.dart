@@ -27,15 +27,15 @@ class ApiService {
     late http.Response res;
     switch (method) {
       case 'GET':
-        res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 12));
+        res = await http.get(uri, headers: headers).timeout(const Duration(seconds: 45));
         break;
       case 'POST':
         res = await http
             .post(uri, headers: headers, body: body != null ? jsonEncode(body) : null)
-            .timeout(const Duration(seconds: 15));
+            .timeout(const Duration(seconds: 45));
         break;
       case 'DELETE':
-        res = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 12));
+        res = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 45));
         break;
       default:
         throw Exception('Unsupported HTTP method $method');
